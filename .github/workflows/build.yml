@@ -2,6 +2,8 @@ name: Build firmware
 
 on:
   push:
+    branches: ["**"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
   release:
@@ -49,8 +51,13 @@ jobs:
           name: lumen-desk-firmware
           path: release/*.bin
 
-      - name: Attach to release
-        if: github.event_name == 'release'
+      - name: Publish release
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: release/*.bin
+          name: Lumen Desk ${{ github.ref_name }}
+          body: |
+            **Flash:** `lumen-desk-full-0x0.bin` at address `0x0` (esptool-js in Chrome/Edge or `esptool write-flash 0x0 …`).
+            **Update over the air:** web panel → Tools → Firmware update → `lumen-desk-ota.bin`.
+            See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md).
