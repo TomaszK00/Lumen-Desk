@@ -1,0 +1,221 @@
+#include "app.h"
+#include <LittleFS.h>
+
+Config cfg;
+
+void configToJson(JsonDocument &d, bool withSecrets) {
+  d["ssid"] = cfg.ssid;
+  d["ssid2"] = cfg.ssid2;
+  if (withSecrets) {
+    d["pass"] = cfg.pass;
+    d["pass2"] = cfg.pass2;
+  } else {
+    d["pass"] = cfg.pass.length() ? "********" : "";
+    d["pass2"] = cfg.pass2.length() ? "********" : "";
+  }
+  d["hostname"] = cfg.hostname;
+  d["band"] = cfg.band;
+  d["svcAlways"] = cfg.svcAlways;
+  if (withSecrets) d["svcPass"] = cfg.svcPass;
+  else d["svcPass"] = cfg.svcPass.length() ? "********" : "";
+  d["city"] = cfg.city;
+  d["lat"] = cfg.lat;
+  d["lon"] = cfg.lon;
+  d["tzName"] = cfg.tzName;
+  d["tz"] = cfg.tz;
+  d["h24"] = cfg.h24;
+  d["showSeconds"] = cfg.showSeconds;
+  d["fahrenheit"] = cfg.fahrenheit;
+  d["lang"] = cfg.lang;
+  d["brightness"] = cfg.brightness;
+  d["flip"] = cfg.flip;
+  d["invert"] = cfg.invert;
+  d["theme"] = cfg.theme;
+  d["anim"] = cfg.anim;
+  d["nightOn"] = cfg.nightOn;
+  d["nightStart"] = cfg.nightStart;
+  d["nightEnd"] = cfg.nightEnd;
+  d["nightBrightness"] = cfg.nightBrightness;
+  d["pages"] = cfg.pages;
+  d["autoRotate"] = cfg.autoRotate;
+  d["pageInterval"] = cfg.pageInterval;
+  d["coins"] = cfg.coins;
+  d["vs"] = cfg.vs;
+  d["fxBase"] = cfg.fxBase;
+  d["fxSymbols"] = cfg.fxSymbols;
+  d["cryptoRefresh"] = cfg.cryptoRefresh;
+  d["fxRefresh"] = cfg.fxRefresh;
+  d["cryptoChart"] = cfg.cryptoChart;
+  d["cgKey"] = cfg.cgKey;
+  d["tickerMode"] = cfg.tickerMode;
+  d["tickerSec"] = cfg.tickerSec;
+  d["cdLabel"] = cfg.cdLabel;
+  d["cdDate"] = cfg.cdDate;
+  d["photoInterval"] = cfg.photoInterval;
+  d["photoClock"] = cfg.photoClock;
+  d["volume"] = cfg.volume;
+  d["chime"] = cfg.chime;
+  d["touchBeep"] = cfg.touchBeep;
+  d["alarmOn"] = cfg.alarmOn;
+  d["alarmTime"] = cfg.alarmTime;
+  d["alarmDays"] = cfg.alarmDays;
+  d["ledMode"] = cfg.ledMode;
+  d["ledBright"] = cfg.ledBright;
+  d["pomoWork"] = cfg.pomoWork;
+  d["pomoBreak"] = cfg.pomoBreak;
+  d["tcal"] = cfg.tcal;
+  d["tswap"] = cfg.tswap;
+  d["tax"] = cfg.tax;
+  d["tbx"] = cfg.tbx;
+  d["tay"] = cfg.tay;
+  d["tby"] = cfg.tby;
+}
+
+template <typename TT>
+static void get(JsonVariantConst d, const char *k, TT &v) {
+  if (!d[k].isNull()) v = d[k].as<TT>();
+}
+
+void configFromJson(JsonVariantConst d) {
+  get(d, "ssid", cfg.ssid);
+  get(d, "ssid2", cfg.ssid2);
+  // hasło "********" oznacza: bez zmian
+  if (!d["pass"].isNull() && String(d["pass"].as<const char *>()) != "********") cfg.pass = d["pass"].as<String>();
+  if (!d["pass2"].isNull() && String(d["pass2"].as<const char *>()) != "********") cfg.pass2 = d["pass2"].as<String>();
+  get(d, "hostname", cfg.hostname);
+  get(d, "band", cfg.band);
+  get(d, "svcAlways", cfg.svcAlways);
+  if (!d["svcPass"].isNull() && String(d["svcPass"].as<const char *>()) != "********") cfg.svcPass = d["svcPass"].as<String>();
+  if (cfg.svcPass.length() && cfg.svcPass.length() < 8) cfg.svcPass = "";  // WPA2 wymaga min. 8 znaków
+  get(d, "city", cfg.city);
+  get(d, "lat", cfg.lat);
+  get(d, "lon", cfg.lon);
+  get(d, "tzName", cfg.tzName);
+  get(d, "tz", cfg.tz);
+  get(d, "h24", cfg.h24);
+  get(d, "showSeconds", cfg.showSeconds);
+  get(d, "fahrenheit", cfg.fahrenheit);
+  get(d, "lang", cfg.lang);
+  get(d, "brightness", cfg.brightness);
+  get(d, "flip", cfg.flip);
+  get(d, "invert", cfg.invert);
+  get(d, "theme", cfg.theme);
+  get(d, "anim", cfg.anim);
+  get(d, "nightOn", cfg.nightOn);
+  get(d, "nightStart", cfg.nightStart);
+  get(d, "nightEnd", cfg.nightEnd);
+  get(d, "nightBrightness", cfg.nightBrightness);
+  get(d, "pages", cfg.pages);
+  get(d, "autoRotate", cfg.autoRotate);
+  get(d, "pageInterval", cfg.pageInterval);
+  get(d, "coins", cfg.coins);
+  get(d, "vs", cfg.vs);
+  get(d, "fxBase", cfg.fxBase);
+  get(d, "fxSymbols", cfg.fxSymbols);
+  get(d, "cryptoRefresh", cfg.cryptoRefresh);
+  get(d, "fxRefresh", cfg.fxRefresh);
+  get(d, "cryptoChart", cfg.cryptoChart);
+  get(d, "cgKey", cfg.cgKey);
+  get(d, "tickerMode", cfg.tickerMode);
+  get(d, "tickerSec", cfg.tickerSec);
+  cfg.cryptoRefresh = constrain(cfg.cryptoRefresh, 1, 120);
+  cfg.fxRefresh = constrain(cfg.fxRefresh, 15, 1440);
+  cfg.tickerSec = constrain(cfg.tickerSec, 2, 120);
+  cfg.cgKey.trim();
+  get(d, "cdLabel", cfg.cdLabel);
+  get(d, "cdDate", cfg.cdDate);
+  get(d, "photoInterval", cfg.photoInterval);
+  get(d, "photoClock", cfg.photoClock);
+  get(d, "volume", cfg.volume);
+  get(d, "chime", cfg.chime);
+  get(d, "touchBeep", cfg.touchBeep);
+  get(d, "alarmOn", cfg.alarmOn);
+  get(d, "alarmTime", cfg.alarmTime);
+  get(d, "alarmDays", cfg.alarmDays);
+  get(d, "ledMode", cfg.ledMode);
+  get(d, "ledBright", cfg.ledBright);
+  get(d, "pomoWork", cfg.pomoWork);
+  get(d, "pomoBreak", cfg.pomoBreak);
+  get(d, "tcal", cfg.tcal);
+  get(d, "tswap", cfg.tswap);
+  get(d, "tax", cfg.tax);
+  get(d, "tbx", cfg.tbx);
+  get(d, "tay", cfg.tay);
+  get(d, "tby", cfg.tby);
+  if (cfg.pageInterval < 3) cfg.pageInterval = 3;
+  if (cfg.photoInterval < 2) cfg.photoInterval = 2;
+  if (cfg.pomoWork < 1) cfg.pomoWork = 25;
+  if (cfg.pomoBreak < 1) cfg.pomoBreak = 5;
+  if (cfg.pages == 0) cfg.pages = 1;
+  cfg.hostname.trim();
+  if (!cfg.hostname.length()) cfg.hostname = "lumendesk";
+}
+
+void configLoad() {
+  File f = LittleFS.open("/config.json", "r");
+  if (!f) {
+    Serial.println("[cfg] brak config.json - ustawienia domyślne");
+    return;
+  }
+  JsonDocument d;
+  DeserializationError e = deserializeJson(d, f);
+  f.close();
+  if (e) {
+    Serial.printf("[cfg] błąd JSON: %s\n", e.c_str());
+    return;
+  }
+  configFromJson(d.as<JsonVariantConst>());
+  Serial.println("[cfg] wczytano");
+}
+
+void configSave() {
+  JsonDocument d;
+  configToJson(d, true);
+  File f = LittleFS.open("/config.json.tmp", "w");
+  if (!f) return;
+  serializeJson(d, f);
+  f.close();
+  LittleFS.remove("/config.json");
+  LittleFS.rename("/config.json.tmp", "/config.json");
+  Serial.println("[cfg] zapisano");
+}
+
+// ---------------- Tłumaczenia ----------------
+const char *tr(const char *pl, const char *en) { return cfg.lang == 1 ? en : pl; }
+
+static const char *DAYS_PL[] = {"niedziela", "poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota"};
+static const char *DAYS_EN[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+static const char *DSH_PL[] = {"Nd", "Pn", "Wt", "Śr", "Cz", "Pt", "So"};
+static const char *DSH_EN[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+static const char *MON_PL[] = {"stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca",
+                               "lipca", "sierpnia", "września", "października", "listopada", "grudnia"};
+static const char *MON_EN[] = {"January", "February", "March", "April", "May", "June",
+                               "July", "August", "September", "October", "November", "December"};
+
+const char *dayName(int w) { return cfg.lang == 1 ? DAYS_EN[w % 7] : DAYS_PL[w % 7]; }
+const char *dayShort(int w) { return cfg.lang == 1 ? DSH_EN[w % 7] : DSH_PL[w % 7]; }
+const char *monthGen(int m) { return cfg.lang == 1 ? MON_EN[m % 12] : MON_PL[m % 12]; }
+
+const char *weatherDesc(int c) {
+  bool en = cfg.lang == 1;
+  if (c == 0) return en ? "Clear sky" : "Bezchmurnie";
+  if (c == 1) return en ? "Mainly clear" : "Przeważnie pogodnie";
+  if (c == 2) return en ? "Partly cloudy" : "Częściowe zachmurzenie";
+  if (c == 3) return en ? "Overcast" : "Pochmurno";
+  if (c == 45 || c == 48) return en ? "Fog" : "Mgła";
+  if (c >= 51 && c <= 55) return en ? "Drizzle" : "Mżawka";
+  if (c == 56 || c == 57) return en ? "Freezing drizzle" : "Marznąca mżawka";
+  if (c == 61) return en ? "Light rain" : "Słaby deszcz";
+  if (c == 63) return en ? "Rain" : "Deszcz";
+  if (c == 65) return en ? "Heavy rain" : "Ulewa";
+  if (c == 66 || c == 67) return en ? "Freezing rain" : "Marznący deszcz";
+  if (c == 71) return en ? "Light snow" : "Słaby śnieg";
+  if (c == 73) return en ? "Snow" : "Śnieg";
+  if (c == 75) return en ? "Heavy snow" : "Intensywny śnieg";
+  if (c == 77) return en ? "Snow grains" : "Ziarna śniegu";
+  if (c >= 80 && c <= 82) return en ? "Rain showers" : "Przelotny deszcz";
+  if (c == 85 || c == 86) return en ? "Snow showers" : "Przelotny śnieg";
+  if (c == 95) return en ? "Thunderstorm" : "Burza";
+  if (c >= 96) return en ? "Storm with hail" : "Burza z gradem";
+  return "?";
+}

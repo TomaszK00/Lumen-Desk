@@ -1,0 +1,167 @@
+<p align="center">
+  <img src="docs/images/banner.png" alt="Lumen Desk" width="100%">
+</p>
+
+<p align="center">
+  <b>A beautiful, open-source smart desk display for the ESP32-C5 2.8" touch board.</b><br>
+  Clock · Weather · Forecast · Crypto · Exchange rates · PC monitor · Timer · Photo album
+</p>
+
+<p align="center">
+  <a href="../../actions"><img src="https://img.shields.io/badge/build-PlatformIO-orange" alt="Build"></a>
+  <img src="https://img.shields.io/badge/chip-ESP32--C5-blue" alt="ESP32-C5">
+  <img src="https://img.shields.io/badge/Wi--Fi%206-2.4%20%2B%205%20GHz-8b5cf6" alt="Wi-Fi 6">
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT">
+  <a href="README.pl.md"><img src="https://img.shields.io/badge/README-po%20polsku-red" alt="Polski"></a>
+</p>
+
+<p align="center">
+  <img src="docs/images/demo.gif" alt="Lumen Desk demo" width="560">
+</p>
+
+---
+
+## ✨ Highlights
+
+- **Polished UI**: anti-aliased typography (Inter), smooth vector shapes, gradients and soft glows, all rendered on the ESP32-C5 into a PSRAM frame buffer.
+- **Fluid animations**: page slides, cross-fades, an animated boot intro, a sweeping second hand and a pulsing alarm.
+- **12 screens**: a clock, an analog dial, current weather with air quality, a 24 h and 5-day forecast, crypto and currency tickers with charts, a PC monitor, a countdown, a timer / stopwatch / Pomodoro, a Wi-Fi scanner, system info and a photo slideshow.
+- **No API keys needed**: weather and air quality from [Open-Meteo](https://open-meteo.com), crypto prices from [CoinGecko](https://www.coingecko.com), exchange rates from the ECB via [Frankfurter](https://frankfurter.dev).
+- **Dual-band Wi-Fi 6**: the board joins 2.4 GHz or 5 GHz networks. A built-in **service hotspot** keeps the web panel reachable on office and hotel networks that isolate devices from each other.
+- **Web panel** in English and Polish: settings, a live screen preview, photo upload (resized in the browser), OTA updates and screenshots.
+- **Automation-friendly**: a REST API for notifications and page control (works with Home Assistant), plus a PC monitor script.
+- **Extras**: an alarm clock, an hourly chime, night mode, 6 colour themes, RGB LED effects and touch or swipe navigation.
+
+## 📸 Screens
+
+| | | |
+|:-:|:-:|:-:|
+| <img src="docs/images/clock.png" width="260"><br>Clock | <img src="docs/images/analog.png" width="260"><br>Analog clock | <img src="docs/images/weather.png" width="260"><br>Weather |
+| <img src="docs/images/forecast.png" width="260"><br>Forecast | <img src="docs/images/crypto.png" width="260"><br>Crypto | <img src="docs/images/currencies.png" width="260"><br>Exchange rates |
+| <img src="docs/images/pc-monitor.png" width="260"><br>PC monitor | <img src="docs/images/timer.png" width="260"><br>Timer / Pomodoro | <img src="docs/images/countdown.png" width="260"><br>Countdown |
+| <img src="docs/images/wifi-scanner.png" width="260"><br>Wi-Fi scanner | <img src="docs/images/system.png" width="260"><br>System | <img src="docs/images/menu.png" width="260"><br>Menu |
+| <img src="docs/images/crypto-list.png" width="260"><br>Ticker list mode | <img src="docs/images/notification.png" width="260"><br>Notification | <img src="docs/images/wifi-setup.png" width="260"><br>First-time setup |
+
+## 🧩 Hardware
+
+<img src="docs/images/board.jpg" align="right" width="260" alt="NM-CYD-C5 board">
+
+**RockBase NM-CYD-C5** ("Cheap Yellow Display" with an ESP32-C5):
+
+- ESP32-C5 (RISC-V, 240 MHz), Wi-Fi 6 at **2.4 + 5 GHz**, BLE 5
+- 16 MB flash, 8 MB PSRAM
+- 2.8" 320×240 ST7789 TFT with an XPT2046 resistive touch panel
+- microSD slot, a WS2812 RGB LED, an SC8002B audio amplifier (connect a small 8 Ω speaker to **SPEAK**)
+- two USB-C ports (native USB and CH340)
+
+Pin mapping and details: [docs/HARDWARE.md](docs/HARDWARE.md)
+
+<br clear="right">
+
+## 🚀 Installation
+
+### Option A: flash a ready-made image (easiest)
+
+1. Download `lumen-desk-full-0x0.bin` from the [Releases](../../releases) page.
+2. Open **https://espressif.github.io/esptool-js/** in Chrome or Edge and connect the board over USB-C.
+3. Click **Connect**. If it fails: hold **BOOT**, tap **RST**, release BOOT, then try again.
+4. Set **Flash Address** to `0x0`, choose the file and click **Program**.
+5. Press **RST** to start.
+
+Or from the command line:
+
+```bash
+pip install esptool
+esptool --chip esp32c5 --port COM5 write-flash 0x0 lumen-desk-full-0x0.bin
+```
+
+### Option B: build from source
+
+1. Install [VS Code](https://code.visualstudio.com/) with the [PlatformIO](https://platformio.org/) extension.
+2. Clone this repository and open the folder.
+3. Click **Upload**. Libraries and the [pioarduino](https://github.com/pioarduino/platform-espressif32) platform (Arduino-ESP32 3.3+, required for the ESP32-C5) are downloaded automatically.
+
+Later updates can be installed over the air: open the web panel, go to **Tools → Firmware update** and choose `lumen-desk-ota.bin`.
+
+## 🛠 First start
+
+1. **Touch calibration**: tap the four targets.
+2. **Wi-Fi**: the screen shows a `LumenDesk-XXXX` network and a QR code. Connect your phone, open `http://192.168.4.1`, choose a language and your network.
+3. **Web panel**: open `http://lumendesk.local` (or the IP shown on the *System* page, which also has a QR code) and set your city, pages, tickers, alarm and more.
+
+## 👆 Controls
+
+| Action | Result |
+|---|---|
+| Swipe left / right, or tap the screen edges | Next / previous page |
+| Press and hold (~1 s) | Menu: pages, brightness, auto-rotate, hotspot |
+| Tap the centre | Page action: next ticker or photo, refresh, rescan |
+| **BOOT** short / long press | Next page / menu |
+| Hold **BOOT** while powering on | Touch calibration |
+
+## 🔌 API and Home Assistant
+
+```bash
+curl "http://lumendesk.local/api/notify?title=Laundry&text=Done!&color=00ff00&sec=20"
+curl "http://lumendesk.local/api/page?go=next"
+```
+
+```yaml
+# configuration.yaml
+rest_command:
+  lumen_notify:
+    url: "http://lumendesk.local/api/notify?color={{ color | default('38bdf8') }}"
+    method: POST
+    content_type: "application/json"
+    payload: '{"title": "{{ title }}", "text": "{{ message }}"}'
+```
+
+The full API is in [docs/API.md](docs/API.md).
+
+### PC monitor
+
+```bash
+pip install psutil requests        # optional: nvidia-ml-py for NVIDIA GPUs
+python tools/pc_monitor.py lumendesk.local
+```
+
+## 🧱 Project structure
+
+```
+src/main.cpp       boot, main loop
+src/pages.cpp      all screens, overlays, transitions, UI logic
+src/gfx2.cpp       anti-aliased graphics engine (text, shapes, gradients, charts)
+src/ui2.cpp        design system: theme, cards, weather icons, flags, coin badges
+src/fonts_aa.cpp   generated fonts and icons (python tools/gen_fonts.py)
+src/net.cpp        Wi-Fi 2.4/5 GHz, setup portal, service hotspot, NTP, data fetching
+src/web.cpp        web server, REST API, OTA, photo upload, screenshot
+src/webpage.h      web panel (HTML/JS, EN + PL)
+src/touch.cpp      XPT2046 driver, gestures, calibration
+src/sound.cpp      melodies and the RGB LED
+src/config.cpp     settings (LittleFS) and translations
+tools/             font generator, PC monitor script
+```
+
+## ❓ Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Colours look like a negative | Settings → Display → *Invert colours* |
+| Image upside down | *Rotate screen 180°* (touch rotates with it) |
+| Touch is offset | Tools → *Calibrate touch*, or hold BOOT at power-on |
+| Image noise or glitches | Set `-DTFT_SPI_HZ=20000000` in `platformio.ini` |
+| Web panel unreachable on an office network | Menu → **Hotspot**, then open `http://192.168.4.1` |
+| Crypto shows a rate-limit message | Use a longer refresh interval or add a free CoinGecko Demo API key |
+| Animations feel slow | Settings → Display → turn off *Page transition animations* |
+
+## 🙏 Credits
+
+- Fonts: [Inter](https://rsms.me/inter/) by Rasmus Andersson (SIL OFL 1.1). Icons: [Lucide](https://lucide.dev) (ISC).
+- Libraries: [GFX Library for Arduino](https://github.com/moononournation/Arduino_GFX), [JPEGDEC](https://github.com/bitbank2/JPEGDEC), [ArduinoJson](https://arduinojson.org), [U8g2](https://github.com/olikraus/u8g2).
+- Data: Open-Meteo, CoinGecko, the European Central Bank (via Frankfurter).
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## 📄 License
+
+[MIT](LICENSE). Third-party components keep their own licenses.

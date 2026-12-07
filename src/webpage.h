@@ -1,0 +1,274 @@
+#pragma once
+// Interfejs WWW (jedna strona, bez zewnętrznych zależności)
+static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumen Desk</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Cdefs%3E%3ClinearGradient id=%27g%27 x1=%270%27 y1=%270%27 x2=%271%27 y2=%271%27%3E%3Cstop offset=%270%27 stop-color=%27%2338bdf8%27/%3E%3Cstop offset=%271%27 stop-color=%27%23a78bfa%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%2732%27 height=%2732%27 rx=%2710%27 fill=%27url(%23g)%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%277%27 fill=%27none%27 stroke=%27white%27 stroke-width=%272.5%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%272.4%27 fill=%27white%27/%3E%3C/svg%3E">
+<style>
+:root{--bg:#0d1117;--card:#161b22;--card2:#21262d;--tx:#e6edf3;--dim:#8b949e;--ac:#00c8ff;--ok:#3fdc78;--bad:#ff5a5a}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+header{display:flex;align-items:center;gap:12px;padding:14px 18px;background:var(--card);border-bottom:1px solid #30363d;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;display:flex;align-items:center}.logo{display:inline-block;width:24px;height:24px;border-radius:8px;background:linear-gradient(135deg,#38bdf8,#a78bfa);position:relative;margin-right:10px;box-shadow:0 0 16px #38bdf866}.logo:after{content:"";position:absolute;inset:6px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 8px #fff}.logo:before{content:"";position:absolute;left:10px;top:10px;width:4px;height:4px;border-radius:50%;background:#fff}header .st{margin-left:auto;font-size:12px;color:var(--dim);text-align:right}
+nav{display:flex;gap:4px;padding:8px 12px;overflow-x:auto;background:var(--card)}
+nav button{background:none;border:0;color:var(--dim);padding:8px 14px;border-radius:8px;font-size:14px;cursor:pointer;white-space:nowrap}
+nav button.on{background:var(--card2);color:var(--tx)}
+main{max-width:860px;margin:0 auto;padding:16px}
+.sec{display:none}.sec.on{display:block}
+.box{background:var(--card);border:1px solid #30363d;border-radius:12px;padding:16px;margin-bottom:14px}
+.box h2{font-size:15px;margin:0 0 12px;color:var(--ac)}
+label{display:block;font-size:13px;color:var(--dim);margin:10px 0 4px}
+input,select{width:100%;padding:9px 10px;border-radius:8px;border:1px solid #30363d;background:var(--bg);color:var(--tx);font-size:14px}
+input[type=checkbox]{width:auto;margin-right:8px;transform:scale(1.2)}
+input[type=range]{padding:0}
+.ck{display:flex;align-items:center;color:var(--tx);font-size:14px;margin:8px 0}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 14px}
+@media(max-width:560px){.g2,.g3{grid-template-columns:1fr}}
+.btn{background:var(--ac);color:#001018;border:0;border-radius:8px;padding:10px 16px;font-weight:600;cursor:pointer;font-size:14px;margin:4px 4px 0 0}
+.btn.sec2{background:var(--card2);color:var(--tx)}.btn.red{background:var(--bad);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#shot{width:100%;max-width:640px;aspect-ratio:4/3;image-rendering:pixelated;border-radius:10px;background:#000;display:block;margin:0 auto 10px}
+.pgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px}
+.ph{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.ph div{background:var(--card2);border-radius:8px;overflow:hidden;font-size:11px;color:var(--dim)}
+.ph img{width:100%;display:block;aspect-ratio:4/3;object-fit:cover}.ph span{display:flex;justify-content:space-between;padding:6px}
+.ph a{color:var(--bad);cursor:pointer}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}.kv b{color:var(--dim);font-weight:400}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ok);color:#002;padding:10px 18px;border-radius:10px;font-weight:600;display:none;z-index:9}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{background:var(--card2);border:1px solid #30363d;border-radius:16px;padding:5px 11px;font-size:13px;cursor:pointer;user-select:none}.chip.on{background:var(--ac);color:#001018;border-color:var(--ac)}.chip b{margin-left:6px}
+.res div{padding:8px;border-radius:6px;cursor:pointer}.res div:hover{background:var(--card2)}
+small{color:var(--dim)}code{background:var(--card2);padding:2px 5px;border-radius:4px;font-size:12px}
+.prog{height:8px;background:var(--card2);border-radius:4px;overflow:hidden;margin-top:8px}.prog i{display:block;height:100%;width:0;background:var(--ac)}
+</style></head><body>
+<header><h1><span class="logo"></span>Lumen Desk</h1><div class="st" id="hst">…</div><button id="langBtn" class="btn sec2" style="margin:0 0 0 8px;padding:6px 10px" onclick="setLang()">EN</button></header>
+<nav id="nav"><button data-s="home" class="on">Podgląd</button><button data-s="set">Ustawienia</button><button data-s="pg">Strony</button><button data-s="photo">Zdjęcia</button><button data-s="tools">Narzędzia</button></nav>
+<main>
+<section class="sec on" id="home">
+ <div class="box"><img id="shot" alt="ekran"><div class="row" style="justify-content:center">
+  <button class="btn sec2" onclick="api('/api/page?go=prev')">◀ Poprzednia</button>
+  <select id="goPage" style="width:auto" onchange="api('/api/page?go='+this.value)"></select>
+  <button class="btn sec2" onclick="api('/api/page?go=next')">Następna ▶</button>
+  <label class="ck" style="margin-left:10px"><input type="checkbox" id="live" checked>na żywo</label></div></div>
+ <div class="box"><h2>Stan urządzenia</h2><div class="kv" id="stat"></div></div>
+ <div class="box"><h2>Wyślij powiadomienie</h2>
+  <div class="g2"><div><label>Tytuł</label><input id="nT" value="Cześć!"></div><div><label>Kolor</label><input id="nC" type="color" value="#00c8ff" style="height:40px"></div></div>
+  <label>Treść</label><input id="nX" value="To jest testowe powiadomienie">
+  <div class="row"><label class="ck"><input type="checkbox" id="nS" checked>z dźwiękiem</label><button class="btn" onclick="notify()">Wyślij</button></div>
+ </div>
+</section>
+
+<section class="sec" id="set">
+<form id="f" onsubmit="return false">
+ <div class="box"><h2>Wi-Fi</h2>
+  <div class="g2"><div><label>Sieć (SSID)</label><input name="ssid" list="ssids"><datalist id="ssids"></datalist></div><div><label>Hasło</label><input name="pass" type="password"></div>
+  <div><label>Sieć zapasowa</label><input name="ssid2" list="ssids"></div><div><label>Hasło zapasowe</label><input name="pass2" type="password"></div>
+  <div><label>Nazwa w sieci (http://nazwa.local)</label><input name="hostname"></div>
+  <div><label>Pasmo (ESP32-C5 obsługuje 5 GHz)</label><select name="band" data-n><option value="0">Automatycznie 2.4 + 5 GHz</option><option value="1">Tylko 2.4 GHz</option><option value="2">Tylko 5 GHz</option></select></div></div>
+  <button class="btn sec2" type="button" onclick="scan()">🔍 Skanuj sieci</button> <small id="scanst"></small>
+ </div>
+ <div class="box"><h2>Hotspot serwisowy</h2>
+  <small>Dla sieci firmowych/hotelowych, w których urządzenia nie widzą się nawzajem. Lumen Desk zostaje w Wi-Fi (internet działa), a dodatkowo wystawia własną sieć – połącz z nią telefon i otwórz <b>http://192.168.4.1</b>. Na ekranie: przytrzymaj palec → przycisk „Hotspot”.</small>
+  <label class="ck"><input type="checkbox" name="svcAlways">Hotspot zawsze włączony (inaczej wyłącza się po 30 min)</label>
+  <div class="g2"><div><label>Hasło hotspotu (min. 8 znaków, puste = domyślne z ekranu)</label><input name="svcPass" type="password"></div>
+  <div><label>&nbsp;</label><button class="btn sec2" type="button" onclick="api('/api/hotspot?on=1')">Włącz teraz</button><button class="btn sec2" type="button" onclick="api('/api/hotspot?on=0')">Wyłącz</button></div></div>
+ </div>
+ <div class="box"><h2>Lokalizacja i czas</h2>
+  <label>Szukaj miasta</label><div class="row"><input id="q" placeholder="np. Kraków" style="flex:1"><button class="btn sec2" type="button" onclick="geo()">Szukaj</button></div>
+  <div class="res" id="geores"></div>
+  <div class="g3"><div><label>Miasto (wyświetlana nazwa)</label><input name="city"></div><div><label>Szer. geogr.</label><input name="lat" type="number" step="0.0001"></div><div><label>Dł. geogr.</label><input name="lon" type="number" step="0.0001"></div></div>
+  <div class="g2"><div><label>Strefa czasowa</label><select name="tzName" id="tzSel"></select></div><div><label>Reguła POSIX TZ</label><input name="tz" id="tzPosix"></div></div>
+  <div class="g2"><div><label>Język ekranu</label><select name="lang" data-n><option value="0">Polski</option><option value="1">English</option></select></div><div></div></div>
+  <label class="ck"><input type="checkbox" name="h24">Format 24-godzinny</label>
+  <label class="ck"><input type="checkbox" name="showSeconds">Pokazuj sekundy</label>
+  <label class="ck"><input type="checkbox" name="fahrenheit">Stopnie Fahrenheita i mph</label>
+ </div>
+ <div class="box"><h2>Ekran</h2>
+  <label>Jasność: <span id="bv"></span></label><input name="brightness" type="range" min="5" max="255" oninput="bv.textContent=this.value">
+  <div class="g2"><div><label>Motyw kolorystyczny</label><select name="theme" data-n><option value="0">Ocean (błękit / fiolet)</option><option value="1">Zachód słońca (pomarańcz / róż)</option><option value="2">Mięta (zieleń / turkus)</option><option value="3">Ametyst (fiolet / róż)</option><option value="4">Rubin (czerwień / złoto)</option><option value="5">Retro bursztyn</option></select></div><div></div></div>
+  <label class="ck"><input type="checkbox" name="anim">Animacje przejść między stronami</label>
+  <label class="ck"><input type="checkbox" name="flip">Obróć ekran o 180°</label>
+  <label class="ck"><input type="checkbox" name="invert">Odwróć kolory (gdy kolory wyglądają jak negatyw)</label>
+  <label class="ck"><input type="checkbox" name="nightOn">Tryb nocny (przyciemnienie, LED wył., bez dźwięków godzinowych)</label>
+  <div class="g3"><div><label>Od</label><input name="nightStart" type="time" data-t></div><div><label>Do</label><input name="nightEnd" type="time" data-t></div><div><label>Jasność nocna (0 = wył.)</label><input name="nightBrightness" type="number" min="0" max="255"></div></div>
+ </div>
+ <div class="box"><h2>Dźwięk, budzik i LED</h2>
+  <label>Głośność: <span id="vv"></span>%</label><input name="volume" type="range" min="0" max="100" oninput="vv.textContent=this.value">
+  <label class="ck"><input type="checkbox" name="touchBeep">Dźwięk dotyku</label>
+  <label class="ck"><input type="checkbox" name="chime">Sygnał o pełnej godzinie</label>
+  <label class="ck"><input type="checkbox" name="alarmOn">Budzik włączony</label>
+  <div class="g2"><div><label>Godzina budzika</label><input name="alarmTime" type="time" data-t></div><div><label>Dni</label><div class="row" id="adays"></div></div></div>
+  <div class="g2"><div><label>Dioda RGB</label><select name="ledMode" data-n><option value="0">Wyłączona</option><option value="1">Tylko powiadomienia i budzik</option><option value="2">Kolor wg temperatury</option><option value="3">Tęcza</option></select></div>
+  <div><label>Jasność LED</label><input name="ledBright" type="range" min="1" max="255"></div></div>
+  <div class="g2"><div><label>Pomodoro: praca (min)</label><input name="pomoWork" type="number" min="1" max="120"></div><div><label>Pomodoro: przerwa (min)</label><input name="pomoBreak" type="number" min="1" max="60"></div></div>
+ </div>
+ <div class="box" style="position:sticky;bottom:0"><button class="btn" onclick="save()">💾 Zapisz ustawienia</button><small id="savest"></small></div>
+</form>
+</section>
+
+<section class="sec" id="pg">
+ <form id="f2" onsubmit="return false">
+ <div class="box"><h2>Aktywne strony</h2><div class="pgs" id="pages"></div>
+  <label class="ck"><input type="checkbox" name="autoRotate">Automatyczne przełączanie stron</label>
+  <label>Czas wyświetlania strony (s)</label><input name="pageInterval" type="number" min="3" max="3600">
+ </div>
+ <div class="box"><h2>Notowania – wyświetlanie</h2>
+  <div class="g2"><div><label>Tryb</label><select name="tickerMode" data-n><option value="1">Jedna pozycja na ekranie (duży widok)</option><option value="0">Lista – do 4 pozycji na ekranie</option></select></div>
+  <div><label>Czas na pozycję / stronę listy (s)</label><input name="tickerSec" type="number" min="2" max="120"></div></div>
+  <small>Strona notowań zostaje na ekranie, dopóki nie pokaże wszystkich pozycji. Dotknięcie środka ekranu = następna pozycja.</small></div>
+ <div class="box"><h2>Kryptowaluty (CoinGecko)</h2>
+  <label>Wybrane (maks. 8, kliknij ✕ aby usunąć, ◀ aby przesunąć wyżej)</label><div class="chips" id="selC"></div>
+  <input type="hidden" name="coins" id="coinsF">
+  <label>Popularne</label><div class="chips" id="popC"></div>
+  <label>Szukaj innej monety</label><div class="row"><input id="cq" placeholder="np. kaspa, sui, pepe" style="flex:1"><button class="btn sec2" type="button" onclick="csearch()">Szukaj</button></div>
+  <div class="res" id="cres"></div>
+  <div class="g3"><div><label>Waluta cen</label><select name="vs"><option value="usd">USD</option><option value="eur">EUR</option><option value="pln">PLN</option><option value="gbp">GBP</option><option value="chf">CHF</option><option value="btc">BTC</option></select></div>
+  <div><label>Odświeżanie co</label><select name="cryptoRefresh" data-n><option value="1">1 min</option><option value="2">2 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></div>
+  <div><label>Wykres</label><select name="cryptoChart" data-n><option value="0">24 godziny</option><option value="1">7 dni</option></select></div></div>
+  <label>Klucz CoinGecko Demo API (opcjonalny – przy odświeżaniu co 1–2 min)</label><input name="cgKey" placeholder="CG-...">
+  <button class="btn sec2" type="button" onclick="api('/api/refresh?what=crypto')">🔄 Odśwież teraz</button></div>
+ <div class="box"><h2>Kursy walut (EBC)</h2>
+  <div class="g2"><div><label>Waluta bazowa (1 … =)</label><select name="fxBase" id="fxBase"></select></div>
+  <div><label>Odświeżanie co</label><select name="fxRefresh" data-n><option value="30">30 min</option><option value="60">1 godz.</option><option value="180">3 godz.</option><option value="360">6 godz.</option><option value="720">12 godz.</option></select></div></div>
+  <label>Pokazywane waluty (maks. 8, kolejność = kolejność klikania)</label><div class="chips" id="fxC"></div>
+  <input type="hidden" name="fxSymbols" id="fxF">
+  <small>Europejski Bank Centralny publikuje kursy raz dziennie w dni robocze (ok. 16:00 CET), więc częstsze odświeżanie nic nie zmieni.</small><br>
+  <button class="btn sec2" type="button" onclick="api('/api/refresh?what=fx')">🔄 Odśwież teraz</button></div>
+ <div class="box"><h2>Odliczanie</h2>
+  <div class="g2"><div><label>Nazwa wydarzenia</label><input name="cdLabel" placeholder="Wigilia / Christmas Eve"></div><div><label>Data i godzina</label><input name="cdDate" type="datetime-local"></div></div></div>
+ <div class="box"><h2>Album zdjęć</h2>
+  <label>Zmiana zdjęcia co (s)</label><input name="photoInterval" type="number" min="2" max="3600">
+  <label class="ck"><input type="checkbox" name="photoClock">Pokazuj zegar na zdjęciach</label></div>
+ <div class="box" style="position:sticky;bottom:0"><button class="btn" onclick="save()">💾 Zapisz</button><small id="savest2"></small></div>
+ </form>
+</section>
+
+<section class="sec" id="photo">
+ <div class="box"><h2>Wgraj zdjęcia</h2>
+  <small>Zdjęcia są automatycznie przycinane i zmniejszane do 320×240 w przeglądarce, więc możesz wgrywać zdjęcia prosto z telefonu.</small>
+  <div class="row" style="margin-top:10px"><input type="file" id="files" accept="image/*" multiple style="flex:1">
+  <select id="dest" style="width:auto"><option value="fs">Pamięć wewnętrzna</option><option value="sd">Karta SD</option></select>
+  <button class="btn" onclick="upload()">Wgraj</button></div>
+  <div class="prog"><i id="upb"></i></div><small id="upst"></small></div>
+ <div class="box"><h2>Zdjęcia na urządzeniu</h2><small id="fsinfo"></small><div class="ph" id="plist" style="margin-top:10px"></div></div>
+</section>
+
+<section class="sec" id="tools">
+ <div class="box"><h2>Aktualizacja oprogramowania (OTA)</h2>
+  <small>Wybierz plik <code>firmware.bin</code> zbudowany w PlatformIO.</small>
+  <div class="row" style="margin-top:10px"><input type="file" id="fw" accept=".bin" style="flex:1"><button class="btn" onclick="ota()">Aktualizuj</button></div>
+  <div class="prog"><i id="otab"></i></div><small id="otast"></small></div>
+ <div class="box"><h2>Urządzenie</h2><div class="row">
+  <button class="btn sec2" onclick="api('/api/calibrate',1)">🎯 Kalibruj dotyk</button>
+  <button class="btn sec2" onclick="api('/api/beep')">🔊 Test dźwięku</button>
+  <button class="btn sec2" onclick="api('/api/refresh')">🔄 Odśwież dane</button>
+  <button class="btn sec2" onclick="location='/api/screenshot.bmp'">📷 Zrzut ekranu</button>
+  <button class="btn sec2" onclick="api('/api/reboot',1)">⏻ Restart</button>
+  <button class="btn red" onclick="if(confirm(L('Przywrócić ustawienia fabryczne? Zdjęcia zostaną.','Restore factory settings? Photos are kept.')))api('/api/reset',1)">Ustawienia fabryczne</button></div></div>
+ <div class="box"><h2>API dla automatyki (np. Home Assistant)</h2><small>
+  <p><code>GET /api/notify?title=Pranie&text=Pralka+skończyła&color=00ff00&beep=1&sec=20</code> – powiadomienie na ekranie</p>
+  <p><code>GET /api/page?go=next|prev|0..11</code> – zmiana strony</p>
+  <p><code>POST /api/pc</code> JSON <code>{"cpu":12,"ram":40,"gpu":5,"cpuT":55,...}</code> – monitor PC (skrypt <code>tools/pc_monitor.py</code>)</p>
+  <p><code>GET /api/status</code>, <code>GET/POST /api/config</code>, <code>GET /api/screenshot.bmp</code>, <code>GET /api/alarm/stop</code></p></small></div>
+</section>
+</main>
+<div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const D={"Podgląd": "Preview", "Ustawienia": "Settings", "Strony": "Pages", "Zdjęcia": "Photos", "Narzędzia": "Tools", "◀ Poprzednia": "◀ Previous", "Następna ▶": "Next ▶", "na żywo": "live", "Stan urządzenia": "Device status", "Wyślij powiadomienie": "Send a notification", "Tytuł": "Title", "Kolor": "Colour", "Treść": "Message", "z dźwiękiem": "with sound", "Wyślij": "Send", "Sieć (SSID)": "Network (SSID)", "Hasło": "Password", "Sieć zapasowa": "Backup network", "Hasło zapasowe": "Backup password", "Nazwa w sieci (http://nazwa.local)": "Network name (http://name.local)", "Pasmo (ESP32-C5 obsługuje 5 GHz)": "Band (the ESP32-C5 supports 5 GHz)", "Automatycznie 2.4 + 5 GHz": "Automatic 2.4 + 5 GHz", "Tylko 2.4 GHz": "2.4 GHz only", "Tylko 5 GHz": "5 GHz only", "🔍 Skanuj sieci": "🔍 Scan networks", "Hotspot serwisowy": "Service hotspot", "Dla sieci firmowych/hotelowych, w których urządzenia nie widzą się nawzajem. Lumen Desk zostaje w Wi-Fi (internet działa), a dodatkowo wystawia własną sieć – połącz z nią telefon i otwórz": "For office/hotel networks where devices cannot see each other. Lumen Desk stays on Wi-Fi (internet keeps working) and also opens its own network – connect your phone to it and open", ". Na ekranie: przytrzymaj palec → przycisk „Hotspot”.": ". On the screen: press and hold → “Hotspot” button.", "Hotspot zawsze włączony (inaczej wyłącza się po 30 min)": "Hotspot always on (otherwise it turns off after 30 min)", "Hasło hotspotu (min. 8 znaków, puste = domyślne z ekranu)": "Hotspot password (min. 8 characters, empty = default shown on screen)", "Włącz teraz": "Turn on now", "Wyłącz": "Turn off", "Lokalizacja i czas": "Location and time", "Szukaj miasta": "Search for a city", "np. Kraków": "e.g. London", "Szukaj": "Search", "Miasto (wyświetlana nazwa)": "City (display name)", "Szer. geogr.": "Latitude", "Dł. geogr.": "Longitude", "Strefa czasowa": "Time zone", "Reguła POSIX TZ": "POSIX TZ rule", "Język ekranu": "Language", "Format 24-godzinny": "24-hour clock", "Pokazuj sekundy": "Show seconds", "Stopnie Fahrenheita i mph": "Fahrenheit and mph", "Ekran": "Display", "Jasność:": "Brightness:", "Motyw kolorystyczny": "Colour theme", "Ocean (błękit / fiolet)": "Ocean (blue / violet)", "Zachód słońca (pomarańcz / róż)": "Sunset (orange / pink)", "Mięta (zieleń / turkus)": "Mint (green / teal)", "Ametyst (fiolet / róż)": "Amethyst (violet / pink)", "Rubin (czerwień / złoto)": "Ruby (red / gold)", "Retro bursztyn": "Retro amber", "Animacje przejść między stronami": "Page transition animations", "Obróć ekran o 180°": "Rotate screen 180°", "Odwróć kolory (gdy kolory wyglądają jak negatyw)": "Invert colours (if colours look like a negative)", "Tryb nocny (przyciemnienie, LED wył., bez dźwięków godzinowych)": "Night mode (dimmed, LED off, no hourly chime)", "Od": "From", "Do": "To", "Jasność nocna (0 = wył.)": "Night brightness (0 = off)", "Dźwięk, budzik i LED": "Sound, alarm and LED", "Głośność:": "Volume:", "Dźwięk dotyku": "Touch sound", "Sygnał o pełnej godzinie": "Hourly chime", "Budzik włączony": "Alarm on", "Godzina budzika": "Alarm time", "Dni": "Days", "Dioda RGB": "RGB LED", "Wyłączona": "Off", "Tylko powiadomienia i budzik": "Notifications and alarm only", "Kolor wg temperatury": "Colour by temperature", "Tęcza": "Rainbow", "Jasność LED": "LED brightness", "Pomodoro: praca (min)": "Pomodoro: focus (min)", "Pomodoro: przerwa (min)": "Pomodoro: break (min)", "💾 Zapisz ustawienia": "💾 Save settings", "Aktywne strony": "Active pages", "Automatyczne przełączanie stron": "Rotate pages automatically", "Czas wyświetlania strony (s)": "Time per page (s)", "Notowania – wyświetlanie": "Tickers – display", "Tryb": "Mode", "Jedna pozycja na ekranie (duży widok)": "One item per screen (large view)", "Lista – do 4 pozycji na ekranie": "List – up to 4 items per screen", "Czas na pozycję / stronę listy (s)": "Time per item / list page (s)", "Strona notowań zostaje na ekranie, dopóki nie pokaże wszystkich pozycji. Dotknięcie środka ekranu = następna pozycja.": "The ticker page stays until all items have been shown. Tap the middle of the screen for the next item.", "Kryptowaluty (CoinGecko)": "Cryptocurrencies (CoinGecko)", "Wybrane (maks. 8, kliknij ✕ aby usunąć, ◀ aby przesunąć wyżej)": "Selected (max. 8, click ✕ to remove, ◀ to move up)", "Popularne": "Popular", "Szukaj innej monety": "Search for another coin", "np. kaspa, sui, pepe": "e.g. kaspa, sui, pepe", "Waluta cen": "Price currency", "Odświeżanie co": "Refresh every", "Wykres": "Chart", "24 godziny": "24 hours", "7 dni": "7 days", "Klucz CoinGecko Demo API (opcjonalny – przy odświeżaniu co 1–2 min)": "CoinGecko Demo API key (optional – for 1–2 min refresh)", "🔄 Odśwież teraz": "🔄 Refresh now", "Kursy walut (EBC)": "Exchange rates (ECB)", "Waluta bazowa (1 … =)": "Base currency (1 … =)", "1 godz.": "1 hour", "3 godz.": "3 hours", "6 godz.": "6 hours", "12 godz.": "12 hours", "Pokazywane waluty (maks. 8, kolejność = kolejność klikania)": "Shown currencies (max. 8, in the order you click them)", "Europejski Bank Centralny publikuje kursy raz dziennie w dni robocze (ok. 16:00 CET), więc częstsze odświeżanie nic nie zmieni.": "The European Central Bank publishes rates once per working day (around 16:00 CET), so refreshing more often changes nothing.", "Odliczanie": "Countdown", "Nazwa wydarzenia": "Event name", "Data i godzina": "Date and time", "Album zdjęć": "Photo album", "Zmiana zdjęcia co (s)": "Change photo every (s)", "Pokazuj zegar na zdjęciach": "Show the clock on photos", "💾 Zapisz": "💾 Save", "Wgraj zdjęcia": "Upload photos", "Zdjęcia są automatycznie przycinane i zmniejszane do 320×240 w przeglądarce, więc możesz wgrywać zdjęcia prosto z telefonu.": "Photos are cropped and resized to 320×240 in your browser, so you can upload straight from your phone.", "Pamięć wewnętrzna": "Internal memory", "Karta SD": "SD card", "Wgraj": "Upload", "Zdjęcia na urządzeniu": "Photos on the device", "Aktualizacja oprogramowania (OTA)": "Firmware update (OTA)", "Wybierz plik": "Choose the", "zbudowany w PlatformIO.": "file built with PlatformIO.", "Aktualizuj": "Update", "Urządzenie": "Device", "🎯 Kalibruj dotyk": "🎯 Calibrate touch", "🔊 Test dźwięku": "🔊 Sound test", "🔄 Odśwież dane": "🔄 Refresh data", "📷 Zrzut ekranu": "📷 Screenshot", "⏻ Restart": "⏻ Restart", "Ustawienia fabryczne": "Factory reset", "API dla automatyki (np. Home Assistant)": "Automation API (e.g. Home Assistant)", "– powiadomienie na ekranie": "– on-screen notification", "– zmiana strony": "– change page", "– monitor PC (skrypt": "– PC monitor (script"};
+let LANG=0;
+const L=(p,e)=>LANG?e:p;
+function translateDom(){if(!LANG)return;document.documentElement.lang='en';
+ const tw=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
+ while((n=tw.nextNode())){const t=n.nodeValue.trim();if(t&&D[t])n.nodeValue=n.nodeValue.replace(t,D[t])}
+ $$('[placeholder]').forEach(e=>{if(D[e.placeholder])e.placeholder=D[e.placeholder]})}
+function setLang(){fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lang:LANG?0:1})}).then(()=>location.reload())}
+
+const PAGES_PL=["Zegar cyfrowy","Zegar analogowy","Pogoda","Prognoza","Kryptowaluty","Kursy walut","Album zdjęć","Odliczanie","Monitor PC","Minutnik / Pomodoro","Skaner Wi-Fi","System / info"];
+const PAGES_EN=["Digital clock","Analog clock","Weather","Forecast","Crypto","Exchange rates","Photo album","Countdown","PC monitor","Timer / Pomodoro","Wi-Fi scanner","System / info"];
+let PAGES=PAGES_PL;
+const DAYS_PL=["Pn","Wt","Śr","Cz","Pt","So","Nd"],DAYS_EN=["Mo","Tu","We","Th","Fr","Sa","Su"];
+const TZ=[["Europe/London","GMT0BST,M3.5.0/1,M10.5.0"],["Europe/Dublin","GMT0IST,M3.5.0/1,M10.5.0"],["Europe/Warsaw","CET-1CEST,M3.5.0,M10.5.0/3"],["Europe/Berlin","CET-1CEST,M3.5.0,M10.5.0/3"],["Europe/Paris","CET-1CEST,M3.5.0,M10.5.0/3"],["Europe/Amsterdam","CET-1CEST,M3.5.0,M10.5.0/3"],["Europe/Oslo","CET-1CEST,M3.5.0,M10.5.0/3"],["Europe/Helsinki","EET-2EEST,M3.5.0/3,M10.5.0/4"],["Europe/Kyiv","EET-2EEST,M3.5.0/3,M10.5.0/4"],["Europe/Moscow","MSK-3"],["America/New_York","EST5EDT,M3.2.0,M11.1.0"],["America/Chicago","CST6CDT,M3.2.0,M11.1.0"],["America/Denver","MST7MDT,M3.2.0,M11.1.0"],["America/Los_Angeles","PST8PDT,M3.2.0,M11.1.0"],["Asia/Dubai","<+04>-4"],["Asia/Tokyo","JST-9"],["Australia/Sydney","AEST-10AEDT,M10.1.0,M4.1.0/3"],["UTC","UTC0"],["custom","custom"]];
+let cfg={};
+const POPC=[["bitcoin","BTC"],["ethereum","ETH"],["solana","SOL"],["ripple","XRP"],["binancecoin","BNB"],["dogecoin","DOGE"],["cardano","ADA"],["tron","TRX"],["avalanche-2","AVAX"],["chainlink","LINK"],["polkadot","DOT"],["litecoin","LTC"],["shiba-inu","SHIB"],["the-open-network","TON"],["sui","SUI"],["pepe","PEPE"],["monero","XMR"],["stellar","XLM"]];
+const FXL=["PLN","EUR","USD","GBP","CHF","CZK","NOK","SEK","DKK","HUF","RON","JPY","CNY","CAD","AUD","TRY","UAH"].filter(c=>c!="UAH");
+const ECB=["AUD","BGN","BRL","CAD","CHF","CNY","CZK","DKK","EUR","GBP","HKD","HUF","IDR","ILS","INR","ISK","JPY","KRW","MXN","MYR","NOK","NZD","PHP","PLN","RON","SEK","SGD","THB","TRY","USD","ZAR"];
+const csv=v=>(v||'').split(',').map(x=>x.trim()).filter(x=>x);
+let coinNames={};POPC.forEach(c=>coinNames[c[0]]=c[1]);
+function coinsList(){return csv($('#coinsF').value.toLowerCase())}
+function setCoins(a){$('#coinsF').value=a.slice(0,8).join(',');drawCoins()}
+function drawCoins(){const a=coinsList();
+ $('#selC').innerHTML=a.map((c,i)=>`<span class="chip on">${i?`<b onclick="mvC(${i})">◀</b> `:''}${coinNames[c]||c}<b onclick="rmC(${i})">✕</b></span>`).join('')||`<small>${L('nic nie wybrano','nothing selected')}</small>`;
+ $('#popC').innerHTML=POPC.map(c=>`<span class="chip ${a.includes(c[0])?'on':''}" onclick="tgC('${c[0]}')">${c[1]}</span>`).join('')}
+function tgC(id){const a=coinsList();const i=a.indexOf(id);if(i>=0)a.splice(i,1);else{if(a.length>=8)return toast(L('Maksymalnie 8 monet','Max. 8 coins'),false);a.push(id)}setCoins(a)}
+function rmC(i){const a=coinsList();a.splice(i,1);setCoins(a)}
+function mvC(i){const a=coinsList();[a[i-1],a[i]]=[a[i],a[i-1]];setCoins(a)}
+async function csearch(){const q=$('#cq').value.trim();if(!q)return;try{const j=await (await fetch('https://api.coingecko.com/api/v3/search?query='+encodeURIComponent(q))).json();
+ $('#cres').innerHTML=(j.coins||[]).slice(0,8).map(c=>`<div onclick="coinNames['${c.id}']='${c.symbol}';tgC('${c.id}');$('#cres').innerHTML=''">${c.thumb?`<img src="${c.thumb}" width=16> `:''}<b>${c.symbol}</b> ${c.name} <small>(${c.id})</small></div>`).join('')||L('Nie znaleziono','Not found')}
+ catch(e){$('#cres').innerHTML=L('<small>Wyszukiwanie wymaga internetu w przeglądarce. Możesz też wpisać ID monety z adresu coingecko.com/en/coins/<b>id</b>:</small>','<small>Search needs internet in your browser. You can also type the coin ID from coingecko.com/en/coins/<b>id</b>:</small>')+' <input id="cid" style="width:160px"> <button class="btn sec2" type="button" onclick="tgC($(\'#cid\').value.trim().toLowerCase())">Dodaj</button>'}}
+function fxList(){return csv($('#fxF').value.toUpperCase())}
+function drawFx(){const a=fxList(),b=$('#fxBase').value;$('#fxC').innerHTML=ECB.filter(c=>c!=b).sort((x,y)=>(FXL.indexOf(x)<0?99:FXL.indexOf(x))-(FXL.indexOf(y)<0?99:FXL.indexOf(y))).map(c=>`<span class="chip ${a.includes(c)?'on':''}" onclick="tgF('${c}')">${a.includes(c)?(a.indexOf(c)+1)+'. ':''}${c}</span>`).join('')}
+function tgF(c){let a=fxList();const i=a.indexOf(c);if(i>=0)a.splice(i,1);else{if(a.length>=8)return toast(L('Maksymalnie 8 walut','Max. 8 currencies'),false);a.push(c)}$('#fxF').value=a.join(',');drawFx()}
+ECB.forEach(c=>$('#fxBase').insertAdjacentHTML('beforeend',`<option value="${c}">${c}</option>`));
+$('#fxBase').onchange=()=>{$('#fxF').value=fxList().filter(c=>c!=$('#fxBase').value).join(',');drawFx()};
+
+function toast(t,ok=true){const e=$('#toast');e.textContent=t;e.style.background=ok?'var(--ok)':'var(--bad)';e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2500)}
+async function api(u,post){try{const r=await fetch(u,{method:post?'POST':'GET'});toast(r.ok?'OK':L('Błąd ','Error ')+r.status,r.ok);return r}catch(e){toast(L('Brak połączenia','No connection'),false)}}
+$$('nav button').forEach(b=>b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('on',x==b));$$('.sec').forEach(s=>s.classList.toggle('on',s.id==b.dataset.s));if(b.dataset.s=='photo')photos()});
+function buildLists(){PAGES=LANG?PAGES_EN:PAGES_PL;const DAYS=LANG?DAYS_EN:DAYS_PL;
+PAGES.forEach((p,i)=>{$('#pages').insertAdjacentHTML('beforeend',`<label class="ck"><input type="checkbox" class="pg" data-bit="${i}">${p}</label>`);$('#goPage').insertAdjacentHTML('beforeend',`<option value="${i}">${p}</option>`)});
+DAYS.forEach((d,i)=>$('#adays').insertAdjacentHTML('beforeend',`<label class="ck" style="margin:0 6px 0 0"><input type="checkbox" class="ad" data-bit="${i}">${d}</label>`));}
+TZ.forEach(t=>$('#tzSel').insertAdjacentHTML('beforeend',`<option value="${t[0]}">${t[0]}</option>`));
+$('#tzSel').onchange=e=>{const t=TZ.find(x=>x[0]==e.target.value);if(t&&t[0]!='custom')$('#tzPosix').value=t[1]};
+const m2t=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'),t2m=t=>{const[a,b]=t.split(':');return a*60+ +b};
+function fill(){$$('#f [name],#f2 [name]').forEach(e=>{const v=cfg[e.name];if(v===undefined)return;if(e.type=='checkbox')e.checked=!!v;else if(e.dataset.t!==undefined)e.value=m2t(v);else e.value=v});
+ $$('.pg').forEach(e=>e.checked=(cfg.pages>>e.dataset.bit)&1);$$('.ad').forEach(e=>e.checked=(cfg.alarmDays>>e.dataset.bit)&1);
+ bv.textContent=cfg.brightness;vv.textContent=cfg.volume;drawCoins();drawFx();if(!TZ.find(x=>x[0]==cfg.tzName))$('#tzSel').value='custom'}
+async function load(){cfg=await (await fetch('/api/config')).json();fill()}
+async function save(){const o={};$$('#f [name],#f2 [name]').forEach(e=>{if(e.type=='checkbox')o[e.name]=e.checked;else if(e.dataset.t!==undefined)o[e.name]=t2m(e.value||'00:00');else if(e.type=='number'||e.type=='range'||e.dataset.n!==undefined)o[e.name]=Number(e.value);else o[e.name]=e.value});
+ o.pages=$$('.pg').reduce((a,e)=>a|(e.checked?1<<e.dataset.bit:0),0);o.alarmDays=$$('.ad').reduce((a,e)=>a|(e.checked?1<<e.dataset.bit:0),0);
+ const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});const j=await r.json();
+ toast(j.reboot?L('Zapisano – restart…','Saved – restarting…'):L('Zapisano','Saved'));if(j.reboot)setTimeout(()=>location.reload(),8000);load()}
+async function scan(){$('#scanst').textContent=L('skanowanie…','scanning…');const j=await (await fetch('/api/scan')).json();$('#ssids').innerHTML=j.map(n=>`<option value="${n.ssid}">${n.rssi} dBm · ${n.band}</option>`).join('');$('#scanst').textContent=j.length+L(' sieci – wybierz z listy w polu SSID',' networks – pick one in the SSID field')}
+async function geo(){const q=$('#q').value;if(!q)return;try{const j=await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&language=pl&name='+encodeURIComponent(q))).json();
+ $('#geores').innerHTML=(j.results||[]).map(r=>`<div data-r='${JSON.stringify({n:r.name,a:r.latitude,o:r.longitude,t:r.timezone})}'>${r.name}, ${r.admin1||''} ${r.country||''} <small>(${r.latitude.toFixed(2)}, ${r.longitude.toFixed(2)})</small></div>`).join('')||L('Nie znaleziono','Not found');
+ $$('#geores div[data-r]').forEach(d=>d.onclick=()=>{const r=JSON.parse(d.dataset.r);$('[name=city]').value=r.n;$('[name=lat]').value=r.a;$('[name=lon]').value=r.o;const t=TZ.find(x=>x[0]==r.t);if(t){$('#tzSel').value=t[0];$('#tzPosix').value=t[1]}$('#geores').innerHTML=''})}catch(e){toast(L('Wyszukiwanie wymaga internetu w przeglądarce','Search needs internet access in your browser'),false)}}
+async function notify(){const c=$('#nC').value.slice(1);await api(`/api/notify?title=${encodeURIComponent($('#nT').value)}&text=${encodeURIComponent($('#nX').value)}&color=${c}&beep=${$('#nS').checked?1:0}`)}
+async function status(){try{const s=await (await fetch('/api/status')).json();$('#hst').innerHTML=`${s.time}<br>${s.ip} · ${s.band}`;
+ const up=s.uptime,d=Math.floor(up/86400),h=Math.floor(up%86400/3600),m=Math.floor(up%3600/60);
+ $('#stat').innerHTML=Object.entries({[L('Wersja','Version')]:s.fw,[L('Strona','Page')]:PAGES[s.page],'Wi-Fi':`${s.ssid} (${s.rssi} dBm, ${L('kanał','channel')} ${s.ch}, ${s.band})`,[L('Adres','Address')]:`${s.ip} · http://${s.host}.local`,'Hotspot':s.svcAp?`${L('włączony','on')} – ${s.svcSsid}, http://192.168.4.1`:L('wyłączony','off'),[L('Czas pracy','Uptime')]:`${d} d ${h} h ${m} min`,[L('Pamięć RAM','RAM')]:`${(s.heap/1024).toFixed(0)} kB ${L('wolne','free')}`,'PSRAM':`${(s.psram/1048576).toFixed(1)} MB ${L('wolne','free')}`,[L('Pamięć plików','Storage')]:`${(s.fsUsed/1048576).toFixed(1)} / ${(s.fsTotal/1048576).toFixed(1)} MB`,[L('Karta SD','SD card')]:s.sd?L('wykryta','detected'):L('brak','none'),[L('Temp. układu','Chip temp.')]:s.chipT.toFixed(1)+' °C'}).map(([k,v])=>`<b>${k}</b><span>${v}</span>`).join('');
+ $('#goPage').value=s.page}catch(e){}}
+function shot(){if($('#live').checked&&$('#home').classList.contains('on')&&!document.hidden)$('#shot').src='/api/screenshot.bmp?t='+Date.now()}
+$('#shot').onload=()=>setTimeout(shot,1500);$('#shot').onerror=()=>setTimeout(shot,4000);$('#live').onchange=shot;
+async function photos(){const j=await (await fetch('/api/photos')).json();$('#fsinfo').textContent=`${L('Pamięć','Storage')}: ${(j.fsUsed/1048576).toFixed(1)} / ${(j.fsTotal/1048576).toFixed(1)} MB · ${j.files.length} ${L('zdjęć','photos')}`;
+ $('#plist').innerHTML=j.files.map(f=>`<div><img loading="lazy" src="/photo?p=${encodeURIComponent(f.p)}"><span>${f.src=='sd'?'💾 ':''}${f.n} <a onclick="delp('${f.p}')">${L('usuń','delete')}</a></span></div>`).join('')}
+async function delp(p){if(!confirm(L('Usunąć?','Delete?')))return;await fetch('/api/photo?p='+encodeURIComponent(p),{method:'DELETE'});photos()}
+function resize(file){return new Promise((ok,err)=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=320;c.height=240;const x=c.getContext('2d');
+ const s=Math.max(320/img.width,240/img.height),w=img.width*s,h=img.height*s;x.fillStyle='#000';x.fillRect(0,0,320,240);x.drawImage(img,(320-w)/2,(240-h)/2,w,h);c.toBlob(ok,'image/jpeg',0.88);URL.revokeObjectURL(img.src)};img.onerror=err;img.src=URL.createObjectURL(file)})}
+async function upload(){const fl=[...$('#files').files];if(!fl.length)return;let i=0;for(const f of fl){$('#upst').textContent=`${++i}/${fl.length}: ${f.name}`;
+ try{const b=await resize(f);const fd=new FormData();const n=(f.name.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,24)||'img')+'.jpg';fd.append('file',b,n);
+ const r=await fetch('/api/photo?dest='+$('#dest').value,{method:'POST',body:fd});if(!r.ok)throw 0}catch(e){toast(L('Błąd: ','Error: ')+f.name,false)}$('#upb').style.width=(i*100/fl.length)+'%'}
+ $('#upst').textContent=L('Gotowe','Done');photos()}
+function ota(){const f=$('#fw').files[0];if(!f)return;const x=new XMLHttpRequest(),fd=new FormData();fd.append('fw',f);x.upload.onprogress=e=>$('#otab').style.width=(e.loaded*100/e.total)+'%';
+ x.onload=()=>{$('#otast').textContent=x.status==200?L('Zaktualizowano! Restart…','Updated! Restarting…'):L('Błąd: ','Error: ')+x.responseText;if(x.status==200)setTimeout(()=>location.reload(),10000)};x.open('POST','/update');x.send(fd);$('#otast').textContent=L('Wysyłanie…','Uploading…')}
+(async()=>{try{cfg=await (await fetch('/api/config')).json()}catch(e){}LANG=cfg.lang==1?1:0;$('#langBtn').textContent=LANG?'PL':'EN';
+ buildLists();translateDom();if(LANG){$('#nT').value='Hello!';$('#nX').value='This is a test notification'}fill();status();setInterval(status,5000);shot()})();
+</script></body></html>)HTML";
+
+// Strona trybu konfiguracji (portal po połączeniu z AP urządzenia)
+static const char SETUP_HTML[] PROGMEM = R"HTML(<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lumen Desk – konfiguracja</title>
+<style>body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;max-width:420px;margin:0 auto;padding:20px}h1{font-size:20px}
+label{display:block;color:#8b949e;font-size:13px;margin:12px 0 4px}input,select{width:100%;box-sizing:border-box;padding:11px;border-radius:8px;border:1px solid #30363d;background:#161b22;color:#e6edf3;font-size:15px}
+button{width:100%;margin-top:18px;padding:12px;border:0;border-radius:8px;background:#00c8ff;color:#001018;font-weight:700;font-size:16px}.n{padding:10px;border-bottom:1px solid #30363d;cursor:pointer;display:flex;justify-content:space-between}small{color:#8b949e}</style></head><body>
+<div style="display:flex;justify-content:space-between;align-items:center"><h1>Lumen Desk – Wi-Fi</h1><select id="lg" style="width:auto" onchange="lang(this.value)"><option value="1">English</option><option value="0">Polski</option></select></div><p><small data-t="intro">Wybierz sieć domową. Obsługiwane są sieci 2.4 GHz i 5 GHz.</small></p>
+<div id="l"><small data-t="scan">Skanowanie…</small></div>
+<label>SSID</label><input id="s"><label data-t="pass">Hasło</label><input id="p" type="password">
+<button onclick="go()" data-t="go">Połącz i zapisz</button><p id="m"></p>
+<p><small data-t="later">Pozostałe ustawienia (miasto, strony, zdjęcia) zmienisz później pod adresem urządzenia w sieci domowej – pokaże się na ekranie.</small></p>
+<script>
+const TX={intro:["Wybierz sieć domową. Obsługiwane są sieci 2.4 GHz i 5 GHz.","Choose your home network. Both 2.4 GHz and 5 GHz are supported."],scan:["Skanowanie…","Scanning…"],pass:["Hasło","Password"],go:["Połącz i zapisz","Connect and save"],
+later:["Pozostałe ustawienia (miasto, strony, zdjęcia) zmienisz później pod adresem urządzenia w sieci domowej – pokaże się na ekranie.","You can change everything else (city, pages, photos) later at the device address on your home network – it will be shown on the screen."],
+done:["Zapisano. Urządzenie uruchamia się ponownie i łączy z siecią…","Saved. The device is restarting and joining your network…"]};
+let LG=navigator.language.startsWith('pl')?0:1;
+function lang(v){LG=+v;document.getElementById('lg').value=LG;document.querySelectorAll('[data-t]').forEach(e=>e.textContent=TX[e.dataset.t][LG])}
+lang(LG);
+fetch('/api/scan').then(r=>r.json()).then(j=>{document.getElementById('l').innerHTML=j.map(n=>`<div class="n" onclick="document.getElementById('s').value='${n.ssid.replace(/'/g,"\\'")}'"><span>${n.ssid}</span><small>${n.band} · ${n.rssi} dBm${n.open?'':' 🔒'}</small></div>`).join('')});
+function go(){fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid:document.getElementById('s').value,pass:document.getElementById('p').value,lang:LG})}).then(()=>{document.getElementById('m').textContent=TX.done[LG]})}
+</script></body></html>)HTML";

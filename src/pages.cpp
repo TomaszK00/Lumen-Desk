@@ -1,0 +1,1620 @@
+// Lumen Desk – strony (ekrany), nakładki, przejścia i logika interfejsu
+#include "ui2.h"
+#include <WiFi.h>
+#include <LittleFS.h>
+#include <SD.h>
+#include <JPEGDEC.h>
+#include <sys/time.h>
+#include <vector>
+#include <algorithm>
+
+using namespace G;
+extern bool calibRequested;
+
+uint8_t curPage = P_CLOCK;
+volatile bool needRedraw = true;
+static uint32_t pageShownAt = 0, lastInteraction = 0;
+static int lastSec = -1;
+
+// ---------- nakładki ----------
+static bool launcherOpen = false;
+static uint32_t launcherAt = 0;
+static bool notifOn = false;
+static String notifTitle, notifText;
+static uint16_t notifColor;
+static uint32_t notifUntil = 0;
+static bool alarmOn = false;
+static uint32_t alarmStarted = 0;
+static bool showApInfo = false;
+
+// ---------- przejścia ----------
+static int8_t transDir = 0;  // 1 = w lewo (następna), -1 = w prawo, 2 = przenikanie
+static uint16_t *prevBuf = nullptr, *nextBuf = nullptr;
+static int lastView = -1;  // co było ostatnio na ekranie (strona lub nakładka)
+
+// ---------- notowania ----------
+static uint8_t tickIdx = 0;
+static uint32_t tickAt = 0;
+
+// ---------- minutnik ----------
+static uint8_t tmMode = 0;  // 0 minutnik, 1 stoper, 2 pomodoro
+static bool tmRunning = false;
+static uint32_t tmStart = 0, tmAcc = 0;
+static uint32_t tmSet = 5 * 60000UL;
+static bool pomoBreak = false;
+static uint8_t pomoCount = 0;
+
+// ---------- zdjęcia ----------
+static std::vector<String> photos;
+static bool photosDirty = true;
+static int photoIdx = -1;
+static uint32_t photoShownAt = 0;
+static uint16_t *photoBuf = nullptr;
+static bool photoLoaded = false;
+static bool photoNext = false;
+
+// ---------- skaner Wi-Fi ----------
+struct ScanNet {
+  String ssid;
+  int rssi, ch;
+  bool open;
+};
+static std::vector<ScanNet> scanNets;
+static uint32_t lastScan = 0;
+static bool scanning = false;
+
+// ---------- pamięć podręczna tarczy zegara ----------
+static uint16_t *dialBuf = nullptr;
+static int dialKey = -1;
+
+static const char *PAGE_PL[] = {"Zegar", "Zegar analogowy", "Pogoda", "Prognoza", "Kryptowaluty", "Kursy walut",
+                                "Album", "Odliczanie", "Monitor PC", "Minutnik", "Skaner Wi-Fi", "System"};
+static const char *PAGE_EN[] = {"Clock", "Analog clock", "Weather", "Forecast", "Crypto", "Currencies",
+                                "Photos", "Countdown", "PC monitor", "Timer", "Wi-Fi scanner", "System"};
+static const char *PAGE_SHORT_PL[] = {"Zegar", "Tarcza", "Pogoda", "Prognoza", "Krypto", "Waluty",
+                                      "Album", "Odliczanie", "PC", "Minutnik", "Wi-Fi", "System"};
+static const char *PAGE_SHORT_EN[] = {"Clock", "Analog", "Weather", "Forecast", "Crypto", "FX",
+                                      "Photos", "Countdown", "PC", "Timer", "Wi-Fi", "System"};
+static const char *PAGE_ICON[] = {IC_CLOCK, IC_HOURGLASS, IC_SUN, IC_UMBRELLA, IC_BITCOIN, IC_BANKNOTE,
+                                  IC_IMAGE, IC_GIFT, IC_MONITOR, IC_TIMER, IC_RADIO, IC_INFO};
+static const uint32_t PAGE_COL[][2] = {{0x38BDF8, 0x6366F1}, {0x818CF8, 0x4F46E5}, {0xFBBF24, 0xF97316}, {0x22D3EE, 0x3B82F6},
+                                       {0xF7931A, 0xEAB308}, {0x34D399, 0x059669}, {0xF472B6, 0xDB2777}, {0xF87171, 0xE11D48},
+                                       {0x60A5FA, 0x2563EB}, {0xFB923C, 0xEA580C}, {0x2DD4BF, 0x0D9488}, {0x94A3B8, 0x475569}};
+
+const char *pageName(uint8_t p) { return cfg.lang == 1 ? PAGE_EN[p % P_COUNT] : PAGE_PL[p % P_COUNT]; }
+bool pageEnabled(uint8_t p) { return (cfg.pages >> p) & 1; }
+void photosChanged() { photosDirty = true; }
+
+static struct tm nowTm() {
+  time_t n = time(nullptr);
+  struct tm t;
+  localtime_r(&n, &t);
+  return t;
+}
+
+bool isNight() {
+  if (!cfg.nightOn || !timeValid()) return false;
+  struct tm t = nowTm();
+  int m = t.tm_hour * 60 + t.tm_min;
+  if (cfg.nightStart == cfg.nightEnd) return false;
+  if (cfg.nightStart < cfg.nightEnd) return m >= cfg.nightStart && m < cfg.nightEnd;
+  return m >= cfg.nightStart || m < cfg.nightEnd;
+}
+
+static const char *unitW() { return cfg.fahrenheit ? "mph" : "km/h"; }
+static float toC(float t) { return cfg.fahrenheit ? (t - 32) / 1.8f : t; }
+
+void gotoPage(int p) {
+  if (p < 0 || p >= P_COUNT) return;
+  if (p != curPage && !transDir) transDir = 2;
+  curPage = p;
+  pageShownAt = millis();
+  needRedraw = true;
+  if (p == P_PHOTO) photoShownAt = 0;
+  if (p == P_WIFISCAN) lastScan = 0;
+  tickIdx = 0;
+  tickAt = millis();
+}
+
+void nextPage(int dir) {
+  for (int i = 1; i <= P_COUNT; i++) {
+    int p = (curPage + dir * i + P_COUNT * 2) % P_COUNT;
+    if (pageEnabled(p)) {
+      if (p != curPage) transDir = dir > 0 ? 1 : -1;
+      gotoPage(p);
+      return;
+    }
+  }
+}
+
+static void fmtPrice(double p, char *out, size_t n) {
+  char raw[32];
+  if (p >= 1000) snprintf(raw, sizeof(raw), "%.0f", p);
+  else if (p >= 1) snprintf(raw, sizeof(raw), "%.2f", p);
+  else if (p > 0) {
+    int dec = constrain(3 - (int)floor(log10(p)), 2, 10);
+    snprintf(raw, sizeof(raw), "%.*f", dec, p);
+  } else snprintf(raw, sizeof(raw), "0");
+  if (p < 1000) {
+    strlcpy(out, raw, n);
+    return;
+  }
+  int len = strlen(raw), o = 0;
+  for (int i = 0; i < len && o < (int)n - 2; i++) {
+    out[o++] = raw[i];
+    int rem = len - i - 1;
+    if (rem > 0 && rem % 3 == 0) out[o++] = ' ';
+  }
+  out[o] = 0;
+}
+
+static bool in(int x, int y, int bx, int by, int bw, int bh) { return x >= bx && x < bx + bw && y >= by && y < by + bh; }
+
+// ======================================================================
+//  Ekran startowy / konfiguracja
+// ======================================================================
+// Logo Lumen Desk: zaokrąglony kwadrat z gradientem, świecący pierścień („soczewka”) i punkt światła
+static void lumenLogo(float cx, float cy, float s, uint8_t a = 255) {
+  if (s < 2) return;
+  glow(cx, cy, s * 2.2f, TH.accent, (uint8_t)(55 * a / 255));
+  rrectV(cx - s, cy - s, 2 * s, 2 * s, s * 0.48f, TH.accent, TH.accent2, a);
+  rrectStroke(cx - s, cy - s, 2 * s, 2 * s, s * 0.48f, hex(0xFFFFFF), (uint8_t)(70 * a / 255));
+  ring(cx, cy, s * 0.46f, max(1.5f, s * 0.13f), hex(0xFFFFFF), (uint8_t)(235 * a / 255));
+  glow(cx, cy, s * 0.5f, hex(0xFFFFFF), (uint8_t)(120 * a / 255));
+  circle(cx, cy, s * 0.15f, hex(0xFFFFFF), a);
+  arc(cx, cy, s * 0.72f, max(1.0f, s * 0.06f), 300, 345, hex(0xFFFFFF), (uint8_t)(150 * a / 255));
+}
+
+static const float LOGO_Y = 82, LOGO_S = 30;
+
+static void wordmark(int y, uint8_t a) {
+  int w = textW(F26, "Lumen Desk");
+  int x = text(F26, "Lumen ", 160 - w / 2, y, TH.text, AL_L, a);
+  text(F26, "Desk", x, y, TH.accent, AL_L, a);
+}
+
+void drawSplash(const char *l1, const char *l2, int progress) {
+  UI::bg();
+  lumenLogo(160, LOGO_Y, LOGO_S);
+  ring(160, LOGO_Y, 48, 1.5f, TH.accent, 70);
+  wordmark(148, 255);
+  text(F11, "v" FW_VERSION "  ·  ESP32-C5  ·  Wi-Fi 6", 160, 166, TH.text3, AL_C);
+  if (l1) text(F16, l1, 160, 196, TH.text, AL_C);
+  if (l2) text(F13, l2, 160, 214, TH.text2, AL_C);
+  if (progress >= 0) UI::progress(90, 226, 140, 4, progress / 100.0f, TH.accent);
+  gfx->flush();
+}
+
+static float easeOutBack(float t) {
+  const float c1 = 1.70158f, c3 = c1 + 1;
+  float u = t - 1;
+  return 1 + c3 * u * u * u + c1 * u * u;
+}
+
+// Animowane intro przy starcie (~1,4 s)
+void bootIntro() {
+  const int N = 34;
+  for (int k = 0; k <= N; k++) {
+    uint32_t t0 = millis();
+    float t = (float)k / N;
+    auto seg = [&](float a, float b) { return constrain((t - a) / (b - a), 0.0f, 1.0f); };
+    UI::bg();
+    float e0 = seg(0.0f, 0.45f);
+    glow(160, LOGO_Y, 40 + 90 * e0, TH.accent, (uint8_t)(60 * e0));
+    float sc = easeOutBack(seg(0.05f, 0.5f));
+    lumenLogo(160, LOGO_Y, LOGO_S * sc, (uint8_t)(255 * seg(0.05f, 0.3f)));
+    float e1 = seg(0.25f, 0.75f);
+    if (e1 > 0) {
+      float ee = 1 - (1 - e1) * (1 - e1) * (1 - e1);
+      arc(160, LOGO_Y, 48, 2, 0, 360 * ee, TH.accent, 200);
+      float an = 360 * ee * 0.0174533f;
+      glow(160 + sinf(an) * 48, LOGO_Y - cosf(an) * 48, 12, TH.accent, (uint8_t)(200 * (1 - seg(0.75f, 1.0f))));
+      if (e1 >= 1) ring(160, LOGO_Y, 48, 1.5f, TH.accent, 70);
+    }
+    float e2 = seg(0.45f, 0.8f);
+    if (e2 > 0) wordmark(148 + (int)(8 * (1 - e2)), (uint8_t)(255 * e2));
+    float e3 = seg(0.65f, 0.95f);
+    if (e3 > 0) text(F11, "v" FW_VERSION "  ·  ESP32-C5  ·  Wi-Fi 6", 160, 166, TH.text3, AL_C, (uint8_t)(255 * e3));
+    gfx->flush();
+    while (millis() - t0 < 40) {
+      backlightLoop();
+      delay(2);
+    }
+  }
+}
+
+static void stepNum(int cx, int cy, const char *n) {
+  circle(cx, cy, 10, TH.accent, 60);
+  text(F13B, n, cx, cy + 5, TH.accent, AL_C);
+}
+
+static void drawSetup() {
+  UI::bg();
+  UI::status(IC_WIFI, tr("Konfiguracja Wi-Fi", "Wi-Fi setup"));
+  UI::card(10, 36, 196, 194);
+  stepNum(30, 58, "1");
+  text(F13, tr("Połącz telefon z siecią", "Connect your phone to"), 48, 55, TH.text2);
+  text(F13B, apSsid.c_str(), 48, 73, TH.text);
+  stepNum(30, 108, "2");
+  text(F13, tr("Otwórz w przeglądarce", "Open in your browser"), 48, 105, TH.text2);
+  text(F16, "192.168.4.1", 48, 125, TH.accent);
+  stepNum(30, 158, "3");
+  text(F13, tr("Wybierz sieć domową", "Choose your network"), 48, 155, TH.text2);
+  text(F13, tr("i zapisz – gotowe", "and save – done"), 48, 173, TH.text2);
+  if (cfg.ssid.length()) {
+    String s = String(tr("Brak połączenia: ", "Can't connect: ")) + cfg.ssid;
+    text(F11, s.c_str(), 22, 205, TH.warn);
+    text(F11, tr("Ponawiam co minutę", "Retrying every minute"), 22, 220, TH.text3);
+  }
+  UI::card(214, 36, 96, 194);
+  rrect(220, 50, 84, 84, 10, hex(0xFFFFFF));
+  String q = "WIFI:S:" + apSsid + ";T:nopass;;";
+  drawQR(q.c_str(), 222, 52, 80, COL_BLACK, COL_WHITE);
+  text(F13B, tr("Zeskanuj", "Scan"), 262, 160, TH.text, AL_C);
+  text(F11, tr("aby połączyć", "to connect"), 262, 176, TH.text3, AL_C);
+}
+
+// ======================================================================
+//  Zegar cyfrowy
+// ======================================================================
+static void drawClock() {
+  if (!timeValid()) {
+    text(F20, tr("Synchronizacja czasu…", "Syncing time…"), 160, 120, TH.text2, AL_C);
+    return;
+  }
+  struct timeval tv;
+  gettimeofday(&tv, nullptr);
+  struct tm t = nowTm();
+  char b[64];
+  snprintf(b, sizeof(b), "%s, %d %s", dayName(t.tm_wday), t.tm_mday, monthGen(t.tm_mon));
+  if (b[0] >= 'a' && b[0] <= 'z') b[0] -= 32;
+  text(F16, b, 16, 32, TH.text2);
+  bool on = WiFi.status() == WL_CONNECTED;
+  text(I16, IC_WIFI, 304, 33, on ? TH.text3 : TH.bad, AL_R);
+  if (cfg.alarmOn) text(I16, IC_ALARM, 282, 33, TH.text3, AL_R);
+
+  int h = cfg.h24 ? t.tm_hour : (t.tm_hour % 12 ? t.tm_hour % 12 : 12);
+  char hm[8];
+  snprintf(hm, sizeof(hm), "%02d:%02d", h, t.tm_min);
+  if (!cfg.h24 && h < 10) memmove(hm, hm + 1, strlen(hm));
+  textV(N104, hm, 160, 130, hex(0xFFFFFF), mix(TH.text, TH.accent, 150), AL_C);
+  if (!cfg.h24) text(F13B, t.tm_hour < 12 ? "AM" : "PM", 300, 58, TH.text3, AL_R);
+
+  // pasek sekund
+  if (cfg.showSeconds) {
+    float p = (t.tm_sec + tv.tv_usec / 1e6f) / 60.0f;
+    int bx = 40, bw = 240, by = 146;
+    rrect(bx, by, bw, 3, 1, TH.stroke, 22);
+    int fw = max(3, (int)(bw * p));
+    hgrad(bx, by, fw, 3, mix(TH.accent, TH.bg0, 120), TH.accent);
+    glow(bx + fw, by + 1, 10, TH.accent, 120);
+    circle(bx + fw, by + 1.5f, 3, hex(0xFFFFFF));
+  }
+
+  // karta pogody
+  DATA_LOCK();
+  WeatherData w = weather;
+  DATA_UNLOCK();
+  UI::card(12, 162, 296, 68);
+  if (w.valid) {
+    UI::wicon(48, 196, 22, w.code, w.isDay);
+    char tb[16];
+    snprintf(tb, sizeof(tb), "%.0f°", w.temp);
+    text(F26, tb, 82, 200, TH.text);
+    text(F13, weatherDesc(w.code), 82, 219, TH.text2);
+    int x = text(F13B, cfg.city.c_str(), 298, 186, TH.text, AL_R);
+    text(I16, IC_PIN, 298 - textW(F13B, cfg.city.c_str()) - 4, 188, TH.accent, AL_R);
+    (void)x;
+    snprintf(tb, sizeof(tb), "↑%.0f°  ↓%.0f°", w.dMax[0], w.dMin[0]);
+    text(F13, tb, 298, 205, TH.text2, AL_R);
+    if (w.aqValid) {
+      uint16_t c = w.aqi <= 40 ? TH.good : w.aqi <= 60 ? TH.warn : TH.bad;
+      snprintf(tb, sizeof(tb), "AQI %d", w.aqi);
+      int pw = textW(F11, tb) + 14;
+      UI::pill(298 - pw, 211, pw, 15, c, 45);
+      text(F11, tb, 298 - pw / 2, 222, c, AL_C);
+    }
+  } else {
+    text(F13, apMode ? tr("Brak sieci", "No network") : tr("Pobieranie pogody…", "Loading weather…"), 160, 201, TH.text2, AL_C);
+  }
+}
+
+// ======================================================================
+//  Zegar analogowy (tarcza w pamięci podręcznej, płynna wskazówka sekundowa)
+// ======================================================================
+static const float ACX = 112, ACY = 121, AR = 102;
+
+static void drawDialStatic(const struct tm &t) {
+  UI::bg();
+  glow(ACX, ACY, AR + 26, TH.accent, 26);
+  circleV(ACX, ACY, AR, hex(0x1B2540), hex(0x0D1322));
+  ring(ACX, ACY, AR - 0.5f, 1.2f, TH.stroke, 40);
+  for (int i = 0; i < 60; i++) {
+    float a = i * 6 * 0.0174533f, s = sinf(a), c = -cosf(a);
+    if (i % 5 == 0) {
+      bool q = i % 15 == 0;
+      float r0 = AR - (q ? 17 : 13), r1 = AR - 6;
+      line(ACX + s * r0, ACY + c * r0, ACX + s * r1, ACY + c * r1, q ? 3.2f : 2.4f, q ? TH.accent : TH.text);
+    } else {
+      circle(ACX + s * (AR - 7), ACY + c * (AR - 7), 1.0f, TH.text3);
+    }
+  }
+  const char *num[] = {"12", "3", "6", "9"};
+  text(F16, num[0], ACX, ACY - AR + 40, TH.text2, AL_C);
+  text(F16, num[1], ACX + AR - 32, ACY + 6, TH.text2, AL_C);
+  text(F16, num[2], ACX, ACY + AR - 26, TH.text2, AL_C);
+  text(F16, num[3], ACX - AR + 32, ACY + 6, TH.text2, AL_C);
+  // panel boczny
+  char b[32];
+  strlcpy(b, dayName(t.tm_wday), sizeof(b));
+  if (b[0] >= 'a' && b[0] <= 'z') b[0] -= 32;
+  text(F13B, b, 268, 48, TH.text2, AL_C);
+  snprintf(b, sizeof(b), "%d", t.tm_mday);
+  textV(N48, b, 268, 100, hex(0xFFFFFF), TH.accent, AL_C);
+  text(F13, monthGen(t.tm_mon), 268, 120, TH.text2, AL_C);
+  DATA_LOCK();
+  WeatherData w = weather;
+  DATA_UNLOCK();
+  if (w.valid) {
+    UI::card(226, 140, 84, 88);
+    UI::wicon(268, 170, 18, w.code, w.isDay);
+    snprintf(b, sizeof(b), "%.0f°", w.temp);
+    text(F20, b, 268, 216, TH.text, AL_C);
+  }
+}
+
+static void hand(float ang, float len, float tail, float w, uint16_t c, bool shadow) {
+  float s = sinf(ang), co = -cosf(ang);
+  if (shadow) line(ACX - s * tail + 2, ACY - co * tail + 3, ACX + s * len + 2, ACY + co * len + 3, w + 1, hex(0x000000), 90);
+  line(ACX - s * tail, ACY - co * tail, ACX + s * len, ACY + co * len, w, c);
+}
+
+static void drawAnalog() {
+  if (!timeValid()) {
+    UI::bg();
+    text(F20, tr("Synchronizacja czasu…", "Syncing time…"), 160, 120, TH.text2, AL_C);
+    return;
+  }
+  struct timeval tv;
+  gettimeofday(&tv, nullptr);
+  struct tm t = nowTm();
+  int key = t.tm_yday * 10000 + cfg.theme * 1000 + (weather.valid ? weather.code : 999) + (int)weather.temp * 7;
+  if (!dialBuf) dialBuf = (uint16_t *)ps_malloc(320 * 240 * 2);
+  if (dialBuf && key != dialKey) {
+    drawDialStatic(t);
+    memcpy(dialBuf, G::fb, 320 * 240 * 2);
+    dialKey = key;
+  } else if (dialBuf) memcpy(G::fb, dialBuf, 320 * 240 * 2);
+  else drawDialStatic(t);
+  float sec = t.tm_sec + tv.tv_usec / 1e6f;
+  float ma = (t.tm_min + sec / 60.0f) * 6 * 0.0174533f;
+  float ha = ((t.tm_hour % 12) + t.tm_min / 60.0f) * 30 * 0.0174533f;
+  float sa = sec * 6 * 0.0174533f;
+  hand(ha, 54, 10, 7, TH.text, true);
+  hand(ma, 82, 12, 5, TH.text, true);
+  hand(sa, 90, 20, 2, TH.accent2, false);
+  circle(ACX, ACY, 5.5f, TH.accent2);
+  circle(ACX, ACY, 2, TH.bg0);
+}
+
+// ======================================================================
+//  Pogoda
+// ======================================================================
+static const char *windDirName(float d) {
+  static const char *n[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+  return n[(int)((d + 22.5f) / 45) % 8];
+}
+
+static void tile(int x, int y, int w, int h, const char *icon, uint16_t ic, const char *val, const char *lbl) {
+  UI::card(x, y, w, h, 12);
+  text(I16, icon, x + 9, y + 21, ic);
+  text(F13B, val, x + 30, y + 19, TH.text);
+  text(F11, lbl, x + 10, y + 35, TH.text3);
+}
+
+static void drawWeather() {
+  DATA_LOCK();
+  WeatherData w = weather;
+  DATA_UNLOCK();
+  UI::status(IC_PIN, cfg.city.c_str());
+  if (!w.valid) {
+    text(F20, tr("Brak danych pogodowych", "No weather data"), 160, 115, TH.text2, AL_C);
+    text(F13, tr("Ustaw miasto w panelu WWW", "Set your city in the web panel"), 160, 140, TH.text3, AL_C);
+    return;
+  }
+  glow(64, 82, 70, TH.accent, 30);
+  UI::wicon(64, 82, 40, w.code, w.isDay);
+  char b[48];
+  snprintf(b, sizeof(b), "%.0f°", w.temp);
+  textV(N64, b, 124, 96, hex(0xFFFFFF), UI::tempCol(toC(w.temp)));
+  text(F16, weatherDesc(w.code), 126, 118, TH.text);
+  snprintf(b, sizeof(b), "%s %.0f°   ↑%.0f°  ↓%.0f°", tr("Odczuwalna", "Feels"), w.feels, w.dMax[0], w.dMin[0]);
+  text(F11, b, 126, 135, TH.text2);
+
+  char v[24];
+  snprintf(v, sizeof(v), "%.0f%%", w.hum);
+  tile(12, 146, 94, 42, IC_DROPLET, TH.blue, v, tr("wilgotność", "humidity"));
+  snprintf(v, sizeof(v), "%.0f %s", w.wind, unitW());
+  snprintf(b, sizeof(b), "%s %s", tr("wiatr", "wind"), windDirName(w.windDir));
+  tile(113, 146, 94, 42, IC_WIND, TH.accent, v, b);
+  snprintf(v, sizeof(v), "%.0f hPa", w.pressure);
+  tile(214, 146, 94, 42, IC_GAUGE, TH.accent2, v, tr("ciśnienie", "pressure"));
+  snprintf(v, sizeof(v), "%.1f", w.uv);
+  uint16_t uvc = w.uv < 3 ? TH.good : w.uv < 6 ? TH.warn : TH.bad;
+  const char *uvl = w.uv < 3 ? tr("UV niski", "UV low") : w.uv < 6 ? tr("UV średni", "UV moderate") : tr("UV wysoki", "UV high");
+  tile(12, 192, 94, 42, IC_SUNDIM, uvc, v, uvl);
+  if (w.aqValid) {
+    uint16_t c = w.aqi <= 40 ? TH.good : w.aqi <= 60 ? TH.warn : TH.bad;
+    const char *l = w.aqi <= 20 ? tr("b. dobre", "very good")
+                    : w.aqi <= 40 ? tr("dobre", "good")
+                    : w.aqi <= 60 ? tr("umiarkowane", "moderate")
+                    : w.aqi <= 80 ? tr("złe", "poor")
+                                  : tr("b. złe", "very poor");
+    snprintf(v, sizeof(v), "AQI %d", w.aqi);
+    snprintf(b, sizeof(b), "%s", l);
+    tile(113, 192, 94, 42, IC_LEAF, c, v, b);
+  } else tile(113, 192, 94, 42, IC_LEAF, TH.text3, "–", tr("powietrze", "air"));
+  // najbliższe wydarzenie słońca
+  struct tm t = nowTm();
+  char now5[6];
+  snprintf(now5, sizeof(now5), "%02d:%02d", t.tm_hour, t.tm_min);
+  bool beforeSet = strcmp(now5, w.sunset) < 0 && strcmp(now5, w.sunrise) >= 0;
+  tile(214, 192, 94, 42, beforeSet ? IC_SUNSET : IC_SUNRISE, hex(0xFFB020), beforeSet ? w.sunset : w.sunrise,
+       beforeSet ? tr("zachód", "sunset") : tr("wschód", "sunrise"));
+}
+
+// ======================================================================
+//  Prognoza
+// ======================================================================
+static void drawForecast() {
+  DATA_LOCK();
+  WeatherData w = weather;
+  DATA_UNLOCK();
+  UI::status(IC_UMBRELLA, tr("Prognoza", "Forecast"), cfg.city.c_str());
+  if (!w.valid) {
+    text(F20, tr("Brak danych", "No data"), 160, 120, TH.text2, AL_C);
+    return;
+  }
+  UI::card(10, 32, 300, 84);
+  const int gx = 22, gy = 46, gw = 276, gh = 40;
+  float mn = w.hT[0], mx = w.hT[0];
+  int imn = 0, imx = 0;
+  for (int i = 1; i < 24; i++) {
+    if (w.hT[i] < mn) mn = w.hT[i], imn = i;
+    if (w.hT[i] > mx) mx = w.hT[i], imx = i;
+  }
+  // opady
+  for (int i = 0; i < 24; i++)
+    if (w.hP[i] >= 5) {
+      int bh = w.hP[i] * 14 / 100 + 2, bx = gx + i * gw / 24;
+      rrect(bx + 2, gy + gh + 12 - bh, gw / 24 - 4, bh, 2, TH.blue, 110);
+    }
+  float pad = max(1.0f, (mx - mn) * 0.15f);
+  uint16_t lc = UI::tempCol(toC((mx + mn) / 2));
+  chart(w.hT, 24, gx, gy, gw, gh, lc, true, 2.4f, mn - pad, mx + pad);
+  auto PX = [&](int i) { return gx + (float)i * (gw - 1) / 23; };
+  auto PY = [&](int i) { return gy + (gh - 1) * (1 - (w.hT[i] - (mn - pad)) / ((mx + pad) - (mn - pad))); };
+  char b[16];
+  snprintf(b, sizeof(b), "%.0f°", mx);
+  text(F11, b, constrain((int)PX(imx), 30, 290), PY(imx) - 6, TH.text, AL_C);
+  snprintf(b, sizeof(b), "%.0f°", mn);
+  text(F11, b, constrain((int)PX(imn), 30, 290), PY(imn) + 16, TH.text2, AL_C);
+  glow(PX(0), PY(0), 9, lc, 140);
+  circle(PX(0), PY(0), 3.5f, hex(0xFFFFFF));
+  for (int i = 0; i < 24; i += 6) {
+    snprintf(b, sizeof(b), i == 0 ? tr("teraz", "now") : "%02d", (w.hStart + i) % 24);
+    text(F11, b, i == 0 ? gx : gx + i * gw / 24 + 6, 110, TH.text3, i == 0 ? AL_L : AL_C);
+  }
+  // 5 dni – paski zakresu temperatur
+  float gMin = w.dMin[0], gMax = w.dMax[0];
+  for (int i = 1; i < 5; i++) gMin = min(gMin, w.dMin[i]), gMax = max(gMax, w.dMax[i]);
+  if (gMax - gMin < 1) gMax = gMin + 1;
+  for (int i = 0; i < 5; i++) {
+    int y = 122 + i * 23, by = y + 11;
+    if (i) rect(18, y, 284, 1, TH.stroke, 14);
+    text(F13B, i == 0 ? tr("Dziś", "Today") : dayShort(w.dWday[i]), 18, by + 5, i == 0 ? TH.text : TH.text2);
+    UI::wicon(76, by, 9, w.dCode[i], true);
+    if (w.dPrec[i] >= 20) {
+      snprintf(b, sizeof(b), "%d%%", w.dPrec[i]);
+      text(F11, b, 94, by + 4, TH.blue);
+    }
+    snprintf(b, sizeof(b), "%.0f°", w.dMin[i]);
+    text(F13, b, 156, by + 5, TH.text2, AL_R);
+    int bx = 164, bw = 100;
+    rrect(bx, by - 2, bw, 5, 2, TH.stroke, 22);
+    int s0 = bx + (int)((w.dMin[i] - gMin) / (gMax - gMin) * bw), s1 = bx + (int)((w.dMax[i] - gMin) / (gMax - gMin) * bw);
+    s1 = max(s1, s0 + 6);
+    G::setClip(s0, 0, s1 - s0, 240);
+    hgrad(s0, by - 2, s1 - s0, 5, UI::tempCol(toC(w.dMin[i])), UI::tempCol(toC(w.dMax[i])));
+    G::resetClip();
+    circle(s0 + 2.5f, by + 0.5f, 2.5f, UI::tempCol(toC(w.dMin[i])));
+    circle(s1 - 2.5f, by + 0.5f, 2.5f, UI::tempCol(toC(w.dMax[i])));
+    snprintf(b, sizeof(b), "%.0f°", w.dMax[i]);
+    text(F13B, b, 300, by + 5, TH.text, AL_R);
+  }
+}
+
+// ======================================================================
+//  Notowania (krypto + waluty)
+// ======================================================================
+static int tickCount(uint8_t page) {
+  int n;
+  DATA_LOCK();
+  n = page == P_CRYPTO ? crypto.n : fx.n;
+  DATA_UNLOCK();
+  if (n <= 0) return 1;
+  return cfg.tickerMode == 1 ? n : (n + 3) / 4;
+}
+
+static void tickAdvance(uint8_t page, bool force) {
+  if (force || millis() - tickAt > cfg.tickerSec * 1000UL) {
+    int c = tickCount(page);
+    int old = tickIdx;
+    tickIdx = (tickIdx + 1) % max(1, c);
+    tickAt = millis();
+    if (tickIdx != old) {
+      transDir = 2;
+      needRedraw = true;
+    }
+  }
+}
+
+static void noData(const char *err, const char *loading) {
+  bool e = err && *err;
+  text(I30, e ? IC_INFO : IC_REFRESH, 160, 104, e ? TH.warn : TH.text3, AL_C);
+  text(F16, e ? err : loading, 160, 134, e ? TH.warn : TH.text2, AL_C);
+  if (e) text(F13, tr("Ponawiam automatycznie", "Retrying automatically"), 160, 154, TH.text3, AL_C);
+}
+
+static const char *ccySym(const String &vs, bool &suffix) {
+  suffix = false;
+  if (vs == "usd") return "$";
+  if (vs == "eur") return "€";
+  if (vs == "gbp") return "£";
+  suffix = true;
+  if (vs == "pln") return "zł";
+  return nullptr;
+}
+
+// widok pojedynczej pozycji
+static void tickerHero(bool isFx, const char *sym, const char *name, const char *priceStr, const char *pre, const char *suf, float ch,
+                       const char *chLbl, const float *sp, int spN, const char *hi, const char *lo, const char *rangeLbl,
+                       const char *note = nullptr) {
+  if (isFx) UI::flagBadge(30, 56, 17, sym);
+  else UI::coinBadge(30, 56, 17, sym);
+  text(F20, sym, 56, 54, TH.text);
+  text(F11, name, 57, 70, TH.text2);
+  UI::changePill(ch, 308, 42, chLbl);
+  // cena
+  const AAFont *pf = &N48;
+  int pw = UI::priceW(*pf, priceStr) + (pre ? textW(*pf, pre) : 0);
+  if (pw > 280) pf = &N34;
+  int x = 14;
+  if (pre) x = text(*pf, pre, x, 122, TH.text2) + 2;
+  x = UI::price(*pf, priceStr, x, 122, TH.text);
+  if (suf) text(F16, suf, x + 6, 122, TH.text2);
+  // wykres
+  UI::card(10, 134, 300, 76);
+  if (spN > 1) {
+    uint16_t lc = sp[spN - 1] >= sp[0] ? TH.good : TH.bad;
+    chart(sp, spN, 18, 157, 284, 46, lc, true, 2.2f);
+    float mn = sp[0], mx = sp[0];
+    for (int i = 1; i < spN; i++) mn = min(mn, sp[i]), mx = max(mx, sp[i]);
+    float pad = (mx - mn) * 0.08f;
+    float ly = 157 + 45 * (1 - (sp[spN - 1] - (mn - pad)) / max(1e-9f, (mx + pad) - (mn - pad)));
+    glow(301, ly, 10, lc, 150);
+    circle(301, ly, 3.2f, hex(0xFFFFFF));
+  }
+  UI::pill(18, 140, textW(F11, rangeLbl) + 12, 15, TH.stroke, 22);
+  text(F11, rangeLbl, 24, 151, TH.text2);
+  if (note) text(F11, note, 302, 151, TH.text3, AL_R);
+  // max / min
+  int y = 228;
+  x = text(F11, "MAX ", 14, y, TH.text3);
+  text(F13B, hi, x, y, TH.text);
+  int wl = textW(F13B, lo);
+  text(F13B, lo, 306, y, TH.text, AL_R);
+  text(F11, "MIN ", 306 - wl, y, TH.text3, AL_R);
+}
+
+static void tickerRow(int y, int rh, bool isFx, const char *sym, const char *name, const char *priceStr, float ch, const float *sp, int spN) {
+  UI::card(10, y, 300, rh - 5, 12);
+  int my = y + (rh - 5) / 2;
+  if (isFx) UI::flagBadge(30, my, 13, sym);
+  else UI::coinBadge(30, my, 13, sym);
+  text(F16, sym, 50, my - 1, TH.text);
+  text(F11, name, 50, my + 13, TH.text3);
+  if (spN > 1) chart(sp, spN, 140, my - 12, 64, 24, sp[spN - 1] >= sp[0] ? TH.good : TH.bad, true, 1.6f);
+  UI::price(F13B, priceStr, 302, my - 1, TH.text, AL_R);
+  char b[16];
+  snprintf(b, sizeof(b), "%+.2f%%", ch);
+  text(F11, b, 302, my + 13, ch >= 0 ? TH.good : TH.bad, AL_R);
+}
+
+static void drawCrypto() {
+  static CryptoData c;
+  DATA_LOCK();
+  c = crypto;
+  DATA_UNLOCK();
+  String vs = cfg.vs;
+  vs.toLowerCase();
+  String VS = vs;
+  VS.toUpperCase();
+  if (!c.valid) {
+    UI::status(IC_BITCOIN, tr("Kryptowaluty", "Crypto"));
+    noData(c.err, tr("Pobieranie kursów…", "Loading prices…"));
+    return;
+  }
+  bool d7 = cfg.cryptoChart == 1;
+  bool suffix;
+  const char *cs = ccySym(vs, suffix);
+  if (cfg.tickerMode == 1) {
+    int i = tickIdx % c.n;
+    Coin &k = c.c[i];
+    char sub[12];
+    snprintf(sub, sizeof(sub), "%d / %d", i + 1, c.n);
+    UI::status(IC_BITCOIN, tr("Kryptowaluty", "Crypto"), c.n > 1 ? sub : nullptr);
+    const float *sp = d7 ? k.s7 : k.s24;
+    int spN = d7 ? k.n7 : k.n24;
+    double hi = k.high, lo = k.low;
+    if (d7 && spN > 1) {
+      hi = lo = sp[0];
+      for (int j = 1; j < spN; j++) hi = max(hi, (double)sp[j]), lo = min(lo, (double)sp[j]);
+    }
+    char p[32], h[32], l[32];
+    fmtPrice(k.price, p, sizeof(p));
+    fmtPrice(hi, h, sizeof(h));
+    fmtPrice(lo, l, sizeof(l));
+    tickerHero(false, k.sym, k.name, p, suffix ? nullptr : cs, suffix ? (cs ? cs : VS.c_str()) : nullptr, k.change, "24h", sp, spN, h, l,
+               d7 ? tr("7 DNI", "7D") : "24H");
+    UI::dots(c.n, i, 238, TH.accent2);
+    return;
+  }
+  int pages = (c.n + 3) / 4, pg = tickIdx % pages;
+  UI::status(IC_BITCOIN, tr("Kryptowaluty", "Crypto"), VS.c_str());
+  int first = pg * 4, cnt = min(4, c.n - first), top = 34, rh = min(50, (230 - top) / cnt);
+  for (int j = 0; j < cnt; j++) {
+    Coin &k = c.c[first + j];
+    char p[32];
+    fmtPrice(k.price, p, sizeof(p));
+    tickerRow(top + j * rh, rh, false, k.sym, k.name, p, k.change, d7 ? k.s7 : k.s24, d7 ? k.n7 : k.n24);
+  }
+  if (pages > 1) UI::dots(pages, pg);
+}
+
+static void drawFx() {
+  static FxData f;
+  DATA_LOCK();
+  f = fx;
+  DATA_UNLOCK();
+  String base = cfg.fxBase;
+  base.toUpperCase();
+  if (!f.valid) {
+    UI::status(IC_BANKNOTE, tr("Kursy walut", "Exchange rates"));
+    noData(f.err, tr("Pobieranie kursów…", "Loading rates…"));
+    return;
+  }
+  char sub[32], note[24];
+  snprintf(sub, sizeof(sub), "1 %s =", base.c_str());
+  snprintf(note, sizeof(note), "%s %.2s.%.2s", tr("EBC", "ECB"), f.date + 8, f.date + 5);
+  UI::status(IC_BANKNOTE, tr("Kursy walut", "Exchange rates"), sub);
+  if (cfg.tickerMode == 1) {
+    int i = tickIdx % f.n;
+    float ch = f.prev[i] ? (f.rate[i] / f.prev[i] - 1) * 100 : 0;
+    float hi = f.hist[i][0], lo = f.hist[i][0];
+    for (int j = 1; j < f.histN; j++) hi = max(hi, f.hist[i][j]), lo = min(lo, f.hist[i][j]);
+    char p[24], h[24], l[24];
+    const char *fmt = f.rate[i] >= 100 ? "%.2f" : "%.4f";
+    snprintf(p, sizeof(p), fmt, f.rate[i]);
+    snprintf(h, sizeof(h), fmt, hi);
+    snprintf(l, sizeof(l), fmt, lo);
+    char rl[16];
+    snprintf(rl, sizeof(rl), "%d %s", f.histN, tr("DNI", "DAYS"));
+    tickerHero(true, f.sym[i], UI::ccyName(f.sym[i]), p, nullptr, f.sym[i], ch, tr("1 dzień", "1 day"), f.hist[i], f.histN, h, l, rl, note);
+    UI::dots(f.n, i, 238, TH.accent2);
+    return;
+  }
+  int pages = (f.n + 3) / 4, pg = tickIdx % pages;
+  int first = pg * 4, cnt = min(4, f.n - first), top = 34, rh = min(50, (230 - top) / cnt);
+  for (int j = 0; j < cnt; j++) {
+    int i = first + j;
+    float ch = f.prev[i] ? (f.rate[i] / f.prev[i] - 1) * 100 : 0;
+    char p[24];
+    snprintf(p, sizeof(p), f.rate[i] >= 100 ? "%.2f" : "%.4f", f.rate[i]);
+    tickerRow(top + j * rh, rh, true, f.sym[i], UI::ccyName(f.sym[i]), p, ch, f.hist[i], f.histN);
+  }
+  if (pages > 1) UI::dots(pages, pg);
+}
+
+// ======================================================================
+//  Album
+// ======================================================================
+static void scanPhotos() {
+  photos.clear();
+  auto scan = [](fs::FS &fs, const char *pre) {
+    File d = fs.open("/photos");
+    if (!d || !d.isDirectory()) return;
+    File f;
+    while ((f = d.openNextFile())) {
+      String n = f.name();
+      String l = n;
+      l.toLowerCase();
+      if (!f.isDirectory() && (l.endsWith(".jpg") || l.endsWith(".jpeg"))) photos.push_back(String(pre) + "/photos/" + n);
+      f.close();
+    }
+  };
+  scan(LittleFS, "fs:");
+  if (sdOk) scan(SD, "sd:");
+  photosDirty = false;
+  photoLoaded = false;
+  if (photoIdx >= (int)photos.size()) photoIdx = -1;
+}
+
+static JPEGDEC jpeg;
+static int jOffX, jOffY;
+static int jpegDraw(JPEGDRAW *p) {
+  int w = p->iWidthUsed ? p->iWidthUsed : p->iWidth;
+  for (int yy = 0; yy < p->iHeight; yy++) {
+    int dy = p->y + yy + jOffY;
+    if (dy < 0 || dy >= SCREEN_H) continue;
+    for (int xx = 0; xx < w; xx++) {
+      int dx = p->x + xx + jOffX;
+      if (dx < 0 || dx >= SCREEN_W) continue;
+      photoBuf[dy * SCREEN_W + dx] = p->pPixels[yy * p->iWidth + xx];
+    }
+  }
+  return 1;
+}
+
+static bool loadPhoto(const String &p) {
+  if (!photoBuf) photoBuf = (uint16_t *)ps_malloc(SCREEN_W * SCREEN_H * 2);
+  if (!photoBuf) return false;
+  memset(photoBuf, 0, SCREEN_W * SCREEN_H * 2);
+  fs::FS &fs = p.startsWith("sd:") ? (fs::FS &)SD : (fs::FS &)LittleFS;
+  File f = fs.open(p.substring(3), "r");
+  if (!f) return false;
+  bool ok = false;
+  if (jpeg.open(f, jpegDraw)) {
+    int w = jpeg.getWidth(), h = jpeg.getHeight(), opt = 0, s = 1;
+    while (s < 8 && (w / (s * 2) >= SCREEN_W && h / (s * 2) >= SCREEN_H)) s *= 2;
+    opt = s == 2 ? JPEG_SCALE_HALF : s == 4 ? JPEG_SCALE_QUARTER : s == 8 ? JPEG_SCALE_EIGHTH : 0;
+    jOffX = (SCREEN_W - w / s) / 2;
+    jOffY = (SCREEN_H - h / s) / 2;
+    jpeg.setPixelType(RGB565_LITTLE_ENDIAN);
+    ok = jpeg.decode(0, 0, opt);
+    jpeg.close();
+  }
+  f.close();
+  return ok;
+}
+
+static void drawPhoto() {
+  if (photosDirty) scanPhotos();
+  if (photos.empty()) {
+    UI::status(IC_IMAGE, tr("Album", "Photos"));
+    UI::card(40, 50, 240, 160);
+    text(I30, IC_IMAGE, 160, 104, TH.text3, AL_C);
+    text(F16, tr("Brak zdjęć", "No photos yet"), 160, 136, TH.text, AL_C);
+    text(F13, tr("Wgraj je w panelu WWW", "Upload them in the web panel"), 160, 158, TH.text2, AL_C);
+    String u = ipString();
+    text(F13B, u.c_str(), 160, 184, TH.accent, AL_C);
+    return;
+  }
+  if (!photoLoaded || photoShownAt == 0 || photoNext) {
+    photoNext = false;
+    photoIdx = (photoIdx + 1) % photos.size();
+    photoLoaded = loadPhoto(photos[photoIdx]);
+    photoShownAt = millis();
+  }
+  if (photoLoaded) memcpy(G::fb, photoBuf, SCREEN_W * SCREEN_H * 2);
+  else {
+    UI::bg();
+    text(F16, tr("Błąd odczytu zdjęcia", "Cannot read photo"), 160, 120, TH.bad, AL_C);
+  }
+  if (cfg.photoClock && timeValid()) {
+    struct tm t = nowTm();
+    for (int i = 0; i < 72; i++) rect(0, 168 + i, 320, 1, hex(0x000000), i * 150 / 72);
+    char b[8], d[40];
+    snprintf(b, sizeof(b), "%02d:%02d", cfg.h24 ? t.tm_hour : (t.tm_hour % 12 ? t.tm_hour % 12 : 12), t.tm_min);
+    text(N34, b, 16, 222, hex(0xFFFFFF));
+    snprintf(d, sizeof(d), "%s, %d %s", dayName(t.tm_wday), t.tm_mday, monthGen(t.tm_mon));
+    text(F13, d, 304, 220, hex(0xE5E7EB), AL_R);
+  }
+}
+
+// ======================================================================
+//  Odliczanie
+// ======================================================================
+static void drawCountdown() {
+  UI::status(IC_GIFT, tr("Odliczanie", "Countdown"));
+  struct tm tg = {};
+  int Y, M, D, h = 0, m = 0;
+  if (sscanf(cfg.cdDate.c_str(), "%d-%d-%dT%d:%d", &Y, &M, &D, &h, &m) < 3 || !timeValid()) {
+    text(F16, tr("Ustaw datę w panelu WWW", "Set a date in the web panel"), 160, 120, TH.text2, AL_C);
+    return;
+  }
+  tg.tm_year = Y - 1900;
+  tg.tm_mon = M - 1;
+  tg.tm_mday = D;
+  tg.tm_hour = h;
+  tg.tm_min = m;
+  tg.tm_isdst = -1;
+  time_t target = mktime(&tg);
+  long diff = (long)difftime(target, time(nullptr));
+  text(F20, cfg.cdLabel.length() ? cfg.cdLabel.c_str() : tr("Wigilia", "Christmas Eve"), 160, 58, TH.text, AL_C);
+  char b[48];
+  snprintf(b, sizeof(b), "%d %s %04d, %02d:%02d", D, monthGen(M - 1), Y, h, m);
+  text(F13, b, 160, 76, TH.text2, AL_C);
+  if (diff <= 0) {
+    glow(160, 150, 110, TH.accent, 60);
+    text(I30, IC_PARTY, 160, 140, TH.accent2, AL_C);
+    text(F26, tr("To już!", "It's time!"), 160, 180, TH.text, AL_C);
+    return;
+  }
+  long days = diff / 86400;
+  snprintf(b, sizeof(b), "%ld", days);
+  glow(150, 130, 100, TH.accent, 36);
+  int wn = textW(N104, b);
+  const char *dl = days == 1 ? tr("dzień", "day") : tr("dni", "days");
+  int wd = textW(F20, dl);
+  int x0 = 160 - (wn + 8 + wd) / 2;
+  textV(N104, b, x0, 166, hex(0xFFFFFF), TH.accent);
+  text(F20, dl, x0 + wn + 8, 166, TH.text2);
+  long hh = (diff % 86400) / 3600, mm = (diff % 3600) / 60, ss = diff % 60;
+  const char *lbl[] = {tr("godz.", "hrs"), tr("min", "min"), tr("sek", "sec")};
+  long val[] = {hh, mm, ss};
+  for (int i = 0; i < 3; i++) {
+    int x = 40 + i * 84;
+    UI::card(x, 180, 72, 50, 12);
+    snprintf(b, sizeof(b), "%02ld", val[i]);
+    text(F26, b, x + 36, 210, i == 2 ? TH.accent : TH.text, AL_C);
+    text(F11, lbl[i], x + 36, 224, TH.text3, AL_C);
+  }
+}
+
+// ======================================================================
+//  Monitor PC
+// ======================================================================
+static void gaugeV2(int cx, int cy, int r, float pct, const char *label, const char *sub) {
+  float p = constrain(pct, 0.f, 100.f);
+  uint16_t c = UI::loadCol(p);
+  arc(cx, cy, r, 8, 225, 495, TH.stroke, 26);
+  if (p > 0.5f) arc(cx, cy, r, 8, 225, 225 + 270 * p / 100, c);
+  char v[8];
+  snprintf(v, sizeof(v), "%.0f", p);
+  int w = textW(F26, v);
+  text(F26, v, cx - 4, cy + 9, TH.text, AL_C);
+  text(F11, "%", cx - 4 + w / 2 + 1, cy + 9, TH.text2);
+  text(F11, label, cx, cy + r - 2, TH.text2, AL_C);
+  if (sub) text(F11, sub, cx, cy + r + 13, TH.text3, AL_C);
+}
+
+static void drawPc() {
+  DATA_LOCK();
+  PcData p = pc;
+  DATA_UNLOCK();
+  bool fresh = p.ever && millis() - p.lastMs < 15000;
+  UI::status(IC_MONITOR, tr("Monitor PC", "PC monitor"), fresh ? p.name : nullptr);
+  if (!fresh) {
+    UI::card(20, 44, 280, 180);
+    text(I30, IC_MONITOR, 160, 92, TH.text3, AL_C);
+    text(F16, tr("Brak danych z komputera", "No data from your PC"), 160, 122, TH.text, AL_C);
+    text(F13, tr("Uruchom na komputerze:", "Run on your computer:"), 160, 146, TH.text2, AL_C);
+    rrect(56, 156, 208, 26, 8, hex(0x000000), 90);
+    text(F13B, "python pc_monitor.py", 160, 174, TH.accent, AL_C);
+    String a = ipString();
+    text(F13, a.c_str(), 160, 204, TH.text2, AL_C);
+    return;
+  }
+  char s1[24], s2[24], s3[24];
+  if (p.cpuT >= 0) snprintf(s1, sizeof(s1), "%.0f°C", p.cpuT);
+  if (p.ramTotalGb > 0) snprintf(s2, sizeof(s2), "%.1f / %.0f GB", p.ramUsedGb, p.ramTotalGb);
+  gaugeV2(58, 80, 40, p.cpu, "CPU", p.cpuT >= 0 ? s1 : nullptr);
+  gaugeV2(160, 80, 40, p.ram, "RAM", p.ramTotalGb > 0 ? s2 : nullptr);
+  if (p.gpu >= 0) {
+    if (p.gpuT >= 0) snprintf(s3, sizeof(s3), "%.0f°C", p.gpuT);
+    gaugeV2(262, 80, 40, p.gpu, "GPU", p.gpuT >= 0 ? s3 : nullptr);
+  } else if (p.disk >= 0) gaugeV2(262, 80, 40, p.disk, tr("Dysk", "Disk"), nullptr);
+  UI::card(10, 146, 300, 86);
+  text(F11, tr("OBCIĄŻENIE CPU", "CPU LOAD"), 20, 162, TH.text3);
+  if (p.histN > 1) chart(p.hist, p.histN, 20, 168, 186, 56, TH.accent, true, 2.0f, 0, 100);
+  auto spd = [](float kb, char *o) {
+    if (kb >= 1024) sprintf(o, "%.1f MB/s", kb / 1024);
+    else sprintf(o, "%.0f kB/s", kb);
+  };
+  char a[20];
+  rect(216, 156, 1, 66, TH.stroke, 18);
+  text(I16, IC_DOWN, 224, 178, TH.good);
+  spd(p.down, a);
+  text(F13B, a, 244, 176, TH.text);
+  text(F11, tr("pobieranie", "download"), 244, 190, TH.text3);
+  text(I16, IC_UP, 224, 212, TH.accent2);
+  spd(p.up, a);
+  text(F13B, a, 244, 210, TH.text);
+  text(F11, tr("wysyłanie", "upload"), 244, 224, TH.text3);
+}
+
+// ======================================================================
+//  Minutnik / stoper / pomodoro
+// ======================================================================
+static uint32_t tmElapsed() { return tmAcc + (tmRunning ? millis() - tmStart : 0); }
+static uint32_t pomoLen() { return (pomoBreak ? cfg.pomoBreak : cfg.pomoWork) * 60000UL; }
+
+static void tmFinished() {
+  tmRunning = false;
+  playMelody(MEL_DONE, MEL_DONE_N, 3);
+  ledFlash(0x00FF40, 200, 10);
+  if (tmMode == 2) {
+    if (!pomoBreak) pomoCount++;
+    pomoBreak = !pomoBreak;
+    tmAcc = 0;
+    tmStart = millis();
+    tmRunning = true;
+    showNotification("Pomodoro", pomoBreak ? tr("Czas na przerwę!", "Break time!") : tr("Wracamy do pracy!", "Back to work!"),
+                     TH.accent2, 8, false);
+  } else {
+    tmAcc = 0;
+    showNotification(tr("Minutnik", "Timer"), tr("Czas minął!", "Time is up!"), TH.accent2, 30, false);
+  }
+}
+
+static void timerTick() {
+  if (!tmRunning || tmMode == 1) return;
+  uint32_t len = tmMode == 0 ? tmSet : pomoLen();
+  if (tmElapsed() >= len) tmFinished();
+}
+
+// przyciski: x środka
+static const int TB_Y = 212;
+static const int TB_RESET = 48, TB_MINUS = 104, TB_PLAY = 160, TB_PLUS = 216, TB_SKIP = 272;
+
+static void roundBtn(int cx, int cy, int r, const char *icon, bool primary, bool enabled = true) {
+  if (primary) {
+    glow(cx, cy, r + 14, TH.accent, 70);
+    circleV(cx, cy, r, mix(TH.accent, hex(0xFFFFFF), 40), TH.accent);
+    text(I22, icon, cx, cy + 8, TH.bg0, AL_C);
+  } else {
+    circle(cx, cy, r, TH.card0, 235);
+    ring(cx, cy, r - 0.5f, 1, TH.stroke, 30);
+    text(I16, icon, cx, cy + 6, enabled ? TH.text : TH.text3, AL_C);
+  }
+}
+
+static void drawTimer() {
+  // przełącznik trybów
+  const char *modes[] = {tr("Minutnik", "Timer"), tr("Stoper", "Stopwatch"), "Pomodoro"};
+  rrect(12, 6, 296, 28, 14, TH.card0, 230);
+  rrect(14 + tmMode * 98, 8, 96, 24, 12, TH.accent);
+  for (int i = 0; i < 3; i++) text(F13B, modes[i], 62 + i * 98, 25, i == tmMode ? TH.bg0 : TH.text2, AL_C);
+
+  uint32_t el = tmElapsed(), len = 0, show;
+  if (tmMode == 1) show = el;
+  else {
+    len = tmMode == 0 ? tmSet : pomoLen();
+    show = el >= len ? 0 : len - el + 999;
+  }
+  // pierścień postępu
+  const int cx = 160, cy = 112, r = 70;
+  ring(cx, cy, r, 7, TH.stroke, 24);
+  float p = tmMode == 1 ? (el % 60000) / 60000.0f : (len ? min(1.0f, (float)el / len) : 0);
+  uint16_t rc = tmMode == 2 && pomoBreak ? TH.good : TH.accent;
+  if (p > 0.002f) {
+    arc(cx, cy, r, 7, 0, 360 * p, rc);
+    float a = 360 * p * 0.0174533f;
+    glow(cx + sinf(a) * r, cy - cosf(a) * r, 12, rc, 140);
+    circle(cx + sinf(a) * r, cy - cosf(a) * r, 3, hex(0xFFFFFF));
+  }
+  uint32_t s = show / 1000;
+  char b[16];
+  if (s >= 3600) snprintf(b, sizeof(b), "%lu:%02lu:%02lu", s / 3600, (s / 60) % 60, s % 60);
+  else snprintf(b, sizeof(b), "%02lu:%02lu", s / 60, s % 60);
+  text(s >= 3600 ? N34 : N40, b, cx, cy + 14, tmRunning ? TH.text : TH.text2, AL_C);
+  char l[32];
+  if (tmMode == 1) snprintf(l, sizeof(l), ".%lu", (show % 1000) / 100);
+  else if (tmMode == 2)
+    snprintf(l, sizeof(l), "%s  ·  %d", pomoBreak ? tr("przerwa", "break") : tr("skupienie", "focus"), pomoCount);
+  else snprintf(l, sizeof(l), "%s", tmRunning ? tr("odliczanie", "running") : tr("ustaw czas", "set time"));
+  text(F13, l, cx, cy + 36, tmMode == 2 && pomoBreak ? TH.good : TH.text3, AL_C);
+  // przyciski
+  roundBtn(TB_RESET, TB_Y, 18, IC_RESET, false);
+  if (tmMode == 0) {
+    roundBtn(TB_MINUS, TB_Y, 18, IC_MINUS, false, !tmRunning);
+    roundBtn(TB_PLUS, TB_Y, 18, IC_PLUS, false, !tmRunning);
+  }
+  if (tmMode == 2) roundBtn(TB_SKIP, TB_Y, 18, IC_SKIP, false);
+  roundBtn(TB_PLAY, TB_Y, 22, tmRunning ? IC_PAUSE : IC_PLAY, true);
+}
+
+static bool timerTap(int x, int y) {
+  if (y < 40) {
+    int m = constrain((x - 14) / 98, 0, 2);
+    if (m != tmMode) {
+      tmMode = m;
+      tmRunning = false;
+      tmAcc = 0;
+      pomoBreak = false;
+    }
+    return true;
+  }
+  if (y < 186) return false;
+  auto hit = [&](int cx) { return abs(x - cx) < 27; };
+  if (hit(TB_PLAY)) {
+    if (tmRunning) {
+      tmAcc += millis() - tmStart;
+      tmRunning = false;
+    } else {
+      tmStart = millis();
+      tmRunning = true;
+    }
+  } else if (hit(TB_RESET)) {
+    tmRunning = false;
+    tmAcc = 0;
+    if (tmMode == 2) pomoBreak = false, pomoCount = 0;
+  } else if (tmMode == 0 && !tmRunning && hit(TB_MINUS)) {
+    if (tmSet > 60000) tmSet -= 60000;
+  } else if (tmMode == 0 && !tmRunning && hit(TB_PLUS)) {
+    if (tmSet < 180 * 60000UL) tmSet += 60000;
+  } else if (tmMode == 2 && hit(TB_SKIP)) {
+    tmAcc = pomoLen();
+    tmStart = millis();
+    timerTick();
+  }
+  return true;
+}
+
+// ======================================================================
+//  Skaner Wi-Fi
+// ======================================================================
+static void scanTick() {
+  if (curPage != P_WIFISCAN || apMode) return;
+  int r = WiFi.scanComplete();
+  if (scanning && r >= 0) {
+    scanNets.clear();
+    for (int i = 0; i < r; i++) scanNets.push_back({WiFi.SSID(i), WiFi.RSSI(i), WiFi.channel(i), WiFi.encryptionType(i) == WIFI_AUTH_OPEN});
+    std::sort(scanNets.begin(), scanNets.end(), [](const ScanNet &a, const ScanNet &b) { return a.rssi > b.rssi; });
+    WiFi.scanDelete();
+    scanning = false;
+    needRedraw = true;
+  } else if (scanning && r == WIFI_SCAN_FAILED) {
+    scanning = false;
+  }
+  if (!scanning && (lastScan == 0 || millis() - lastScan > 20000)) {
+    if (WiFi.scanNetworks(true, true) == WIFI_SCAN_RUNNING) scanning = true;
+    lastScan = millis();
+  }
+}
+
+static void sigBars(int x, int y, int rssi, uint16_t c) {
+  int lvl = rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -75 ? 2 : rssi >= -85 ? 1 : 0;
+  for (int i = 0; i < 4; i++) {
+    int h = 4 + i * 3;
+    rrect(x + i * 5, y - h, 3, h, 1, i < lvl ? c : TH.stroke, i < lvl ? 255 : 40);
+  }
+}
+
+static void drawWifiScan() {
+  int n24 = 0, n5 = 0;
+  for (auto &n : scanNets) (n.ch > 14 ? n5 : n24)++;
+  char sub[40];
+  snprintf(sub, sizeof(sub), "2.4 GHz: %d  ·  5 GHz: %d%s", n24, n5, scanning ? "  ·  …" : "");
+  UI::status(IC_RADIO, tr("Wi-Fi", "Wi-Fi"), sub);
+  if (scanNets.empty()) {
+    text(I30, IC_RADIO, 160, 110, TH.text3, AL_C);
+    text(F16, scanning ? tr("Skanowanie…", "Scanning…") : tr("Brak sieci", "No networks"), 160, 140, TH.text2, AL_C);
+    return;
+  }
+  UI::card(10, 32, 300, 200);
+  String cur = WiFi.SSID();
+  int y = 54;
+  for (size_t i = 0; i < scanNets.size() && i < 9; i++, y += 21) {
+    auto &n = scanNets[i];
+    if (i) rect(20, y - 15, 280, 1, TH.stroke, 12);
+    uint16_t c = n.rssi > -60 ? TH.good : n.rssi > -75 ? TH.warn : TH.bad;
+    sigBars(20, y + 1, n.rssi, c);
+    String s = n.ssid.length() ? n.ssid : String(tr("(ukryta)", "(hidden)"));
+    while (s.length() > 2 && textW(F13, s.c_str()) > 140) s.remove(s.length() - 1);
+    bool mine = n.ssid == cur && n.ssid.length();
+    int x = text(mine ? F13B : F13, s.c_str(), 46, y, mine ? TH.accent : TH.text);
+    if (mine) text(I16, IC_CHECK, x + 4, y + 2, TH.accent);
+    bool g5 = n.ch > 14;
+    UI::pill(196, y - 11, 32, 15, g5 ? TH.accent2 : TH.stroke, g5 ? 70 : 30);
+    text(F11, g5 ? "5G" : "2.4", 212, y, g5 ? TH.text : TH.text2, AL_C);
+    char b[16];
+    snprintf(b, sizeof(b), "%d", n.ch);
+    text(F11, b, 246, y, TH.text3, AL_C);
+    snprintf(b, sizeof(b), "%d", n.rssi);
+    text(F13B, b, 300, y, c, AL_R);
+  }
+}
+
+// ======================================================================
+//  System
+// ======================================================================
+static void drawSystem() {
+  UI::status(IC_INFO, tr("System", "System"));
+  char b[64];
+  UI::card(10, 32, 200, 82);
+  text(I16, IC_WIFI, 20, 54, TH.accent);
+  String ss = apMode ? apSsid : WiFi.SSID();
+  while (ss.length() > 2 && textW(F16, ss.c_str()) > 150) ss.remove(ss.length() - 1);
+  text(F16, ss.c_str(), 42, 52, TH.text);
+  snprintf(b, sizeof(b), "%d dBm  ·  %s %d  ·  %s", WiFi.RSSI(), tr("kanał", "ch"), WiFi.channel(), bandName());
+  text(F11, b, 20, 70, TH.text2);
+  String ip = ipString();
+  text(F20, ip.c_str(), 20, 96, TH.accent);
+  snprintf(b, sizeof(b), "%s.local%s", cfg.hostname.c_str(), svcApOn ? "  ·  hotspot" : "");
+  text(F11, b, 20, 108, TH.text3);
+
+  UI::card(10, 120, 200, 112);
+  uint32_t up = millis() / 1000;
+  snprintf(b, sizeof(b), "%lud %luh %lum", (unsigned long)(up / 86400), (unsigned long)((up / 3600) % 24), (unsigned long)((up / 60) % 60));
+  text(F11, tr("CZAS PRACY", "UPTIME"), 20, 138, TH.text3);
+  text(F13B, b, 200, 138, TH.text, AL_R);
+  struct Bar {
+    const char *l;
+    float used, tot;
+    const char *u;
+  } bars[] = {{"RAM", (float)(ESP.getHeapSize() - ESP.getFreeHeap()) / 1024, (float)ESP.getHeapSize() / 1024, "kB"},
+              {"PSRAM", (float)(ESP.getPsramSize() - ESP.getFreePsram()) / 1048576, (float)ESP.getPsramSize() / 1048576, "MB"},
+              {tr("PLIKI", "FILES"), LittleFS.usedBytes() / 1048576.0f, LittleFS.totalBytes() / 1048576.0f, "MB"}};
+  int y = 160;
+  for (auto &br : bars) {
+    text(F11, br.l, 20, y, TH.text3);
+    snprintf(b, sizeof(b), br.tot > 20 ? "%.0f / %.0f %s" : "%.1f / %.1f %s", br.used, br.tot, br.u);
+    text(F11, b, 200, y, TH.text2, AL_R);
+    UI::progress(20, y + 4, 180, 4, br.tot > 0 ? br.used / br.tot : 0, TH.accent);
+    y += 22;
+  }
+  snprintf(b, sizeof(b), "%.0f°C  ·  v%s", temperatureRead(), FW_VERSION);
+  text(F11, b, 200, 226, TH.text3, AL_R);
+  text(F11, "ESP32-C5", 20, 226, TH.text3);
+
+  UI::card(216, 32, 94, 200);
+  rrect(222, 40, 82, 82, 10, hex(0xFFFFFF));
+  String u = "http://" + ip + "/";
+  drawQR(u.c_str(), 223, 41, 80, COL_BLACK, COL_WHITE);
+  text(F13B, tr("Panel WWW", "Web panel"), 263, 144, TH.text, AL_C);
+  text(F11, tr("zeskanuj", "scan with"), 263, 160, TH.text3, AL_C);
+  text(F11, tr("telefonem", "your phone"), 263, 173, TH.text3, AL_C);
+  text(I22, sdOk ? IC_DISK : IC_X, 263, 210, sdOk ? TH.good : TH.text3, AL_C);
+  text(F11, sdOk ? tr("karta SD", "SD card") : tr("brak SD", "no SD"), 263, 225, TH.text3, AL_C);
+}
+
+// ======================================================================
+//  Nakładki: menu, hotspot, powiadomienia, budzik
+// ======================================================================
+static void toggle(int x, int y, const char *icon, const char *lbl, bool on) {
+  int w = textW(F11, lbl) + 34;
+  UI::pill(x - w, y, w, 22, on ? TH.accent : TH.stroke, on ? 255 : 30);
+  text(I16, icon, x - w + 8, y + 17, on ? TH.bg0 : TH.text2);
+  text(F11, lbl, x - w + 27, y + 15, on ? TH.bg0 : TH.text2);
+}
+
+static void drawLauncher() {
+  UI::bg();
+  rect(0, 0, 320, 240, TH.bg0, 120);
+  text(F16, "Menu", 14, 23, TH.text);
+  toggle(306, 6, IC_WIFI, "Hotspot", svcApOn);
+  toggle(306 - textW(F11, "Hotspot") - 42, 6, IC_REFRESH, "Auto", cfg.autoRotate);
+  for (int i = 0; i < P_COUNT; i++) {
+    int c = i % 4, r = i / 4;
+    int cx = 44 + c * 77, cy = 52 + r * 54;
+    bool en = pageEnabled(i);
+    uint16_t a = hex(PAGE_COL[i][0]), b = hex(PAGE_COL[i][1]);
+    if (i == curPage) glow(cx, cy, 34, a, 90);
+    rrectV(cx - 16, cy - 16, 32, 32, 9, en ? a : TH.card0, en ? b : TH.card1);
+    if (i == curPage) rrectStroke(cx - 18, cy - 18, 36, 36, 11, hex(0xFFFFFF), 200);
+    text(I22, PAGE_ICON[i], cx, cy + 8, en ? hex(0xFFFFFF) : TH.text3, AL_C);
+    text(F11, cfg.lang == 1 ? PAGE_SHORT_EN[i] : PAGE_SHORT_PL[i], cx, cy + 31, en ? TH.text2 : TH.text3, AL_C);
+  }
+  // jasność
+  UI::card(10, 200, 300, 34, 17);
+  text(I16, IC_SUNDIM, 22, 223, TH.text2);
+  text(I16, IC_SUN, 298, 223, TH.text, AL_R);
+  int bx = 46, bw = 228;
+  UI::progress(bx, 215, bw, 5, cfg.brightness / 255.0f, TH.accent);
+  float kx = bx + bw * cfg.brightness / 255.0f;
+  circle(kx, 217.5f, 7, hex(0xFFFFFF));
+}
+
+static bool launcherTap(int x, int y) {
+  if (y < 32) {
+    int hsW = textW(F11, "Hotspot") + 34;
+    if (x >= 306 - hsW) {
+      if (svcApOn) serviceApSet(false);
+      else {
+        serviceApSet(true);
+        launcherOpen = false;
+        showApInfo = true;
+        lastInteraction = millis();
+      }
+    } else if (x >= 306 - hsW - 8 - textW(F11, "Auto") - 34) {
+      cfg.autoRotate = !cfg.autoRotate;
+      configSave();
+    }
+    launcherAt = millis();
+    return true;
+  }
+  if (y >= 32 && y < 196) {
+    int c = (x - 6) / 77, r = (y - 30) / 54;
+    int i = r * 4 + c;
+    if (c >= 0 && c < 4 && r >= 0 && r < 3 && i < P_COUNT) {
+      if (!pageEnabled(i)) cfg.pages |= 1 << i;
+      launcherOpen = false;
+      transDir = 2;
+      gotoPage(i);
+    }
+    return true;
+  }
+  if (y >= 196) {
+    if (x < 46) cfg.brightness = max(5, cfg.brightness - 25);
+    else if (x > 274) cfg.brightness = min(255, cfg.brightness + 25);
+    else cfg.brightness = constrain((x - 46) * 255 / 228, 5, 255);
+    configSave();
+    launcherAt = millis();
+  }
+  return true;
+}
+
+static void drawApInfo() {
+  UI::bg();
+  UI::status(IC_WIFI, tr("Hotspot serwisowy", "Service hotspot"));
+  String ss = serviceApSsid(), pw = serviceApPass();
+  UI::card(10, 36, 196, 194);
+  stepNum(30, 58, "1");
+  text(F13, tr("Połącz telefon z siecią", "Connect your phone to"), 48, 55, TH.text2);
+  text(F13B, ss.c_str(), 48, 73, TH.text);
+  text(F11, tr("hasło", "password"), 48, 90, TH.text3);
+  text(F13B, pw.c_str(), 48, 105, TH.text);
+  stepNum(30, 134, "2");
+  text(F13, tr("Otwórz w przeglądarce", "Open in your browser"), 48, 131, TH.text2);
+  text(F16, "192.168.4.1", 48, 151, TH.accent);
+  text(F11, tr("Lumen Desk dalej ma internet.", "Lumen Desk stays online."), 22, 190, TH.text3);
+  text(F11, cfg.svcAlways ? tr("Hotspot zawsze włączony.", "Hotspot always on.") : tr("Wyłączy się sam po 30 min.", "Turns off after 30 min."),
+       22, 205, TH.text3);
+  text(F11, tr("Dotknij, aby zamknąć", "Tap to close"), 22, 222, TH.text2);
+  UI::card(214, 36, 96, 194);
+  rrect(220, 50, 84, 84, 10, hex(0xFFFFFF));
+  String q = "WIFI:S:" + ss + ";T:WPA;P:" + pw + ";;";
+  drawQR(q.c_str(), 222, 52, 80, COL_BLACK, COL_WHITE);
+  text(F13B, tr("Zeskanuj", "Scan"), 262, 160, TH.text, AL_C);
+  text(F11, tr("aby połączyć", "to connect"), 262, 176, TH.text3, AL_C);
+}
+
+void showNotification(const String &title, const String &textS, uint16_t color, uint16_t seconds, bool sound) {
+  notifTitle = title;
+  notifText = textS;
+  notifColor = color;
+  notifUntil = millis() + seconds * 1000UL;
+  notifOn = true;
+  needRedraw = true;
+  transDir = 2;
+  lastInteraction = millis();
+  if (sound && !isNight()) playMelody(MEL_NOTIFY, MEL_NOTIFY_N);
+  uint32_t rgb = ((uint32_t)((color >> 11) << 3) << 16) | ((uint32_t)(((color >> 5) & 63) << 2) << 8) | ((color & 31) << 3);
+  ledFlash(rgb, 180, 6);
+}
+
+static void drawNotification() {
+  UI::bg();
+  glow(160, 120, 160, notifColor, 40);
+  UI::card(16, 30, 288, 180, 18);
+  rrect(16, 30, 288, 4, 2, notifColor);
+  circle(48, 66, 18, notifColor, 50);
+  text(I22, IC_BELL, 48, 74, notifColor, AL_C);
+  String t = notifTitle;
+  while (t.length() > 2 && textW(F20, t.c_str()) > 220) t.remove(t.length() - 1);
+  text(F20, t.c_str(), 76, 73, TH.text);
+  UI::wrap(F16, notifText.c_str(), 32, 112, 256, 22, TH.text2, 4);
+  text(F11, tr("dotknij, aby zamknąć", "tap to dismiss"), 160, 228, TH.text3, AL_C);
+}
+
+void startAlarm() {
+  alarmOn = true;
+  alarmStarted = millis();
+  playMelody(MEL_ALARM, MEL_ALARM_N, 255);
+  needRedraw = true;
+}
+
+void stopAlarm() {
+  if (!alarmOn) return;
+  alarmOn = false;
+  soundStop();
+  needRedraw = true;
+  transDir = 2;
+}
+
+bool alarmRinging() { return alarmOn; }
+
+static void drawAlarm() {
+  UI::bg();
+  float ph = (millis() % 1500) / 1500.0f;
+  for (int k = 0; k < 2; k++) {
+    float p = fmodf(ph + k * 0.5f, 1.0f);
+    ring(160, 110, 40 + p * 90, 3, TH.accent2, (uint8_t)((1 - p) * 120));
+  }
+  glow(160, 110, 90, TH.accent2, 60);
+  text(I30, IC_ALARM, 160, 52, TH.accent2, AL_C);
+  if (timeValid()) {
+    struct tm t = nowTm();
+    char b[8];
+    snprintf(b, sizeof(b), "%02d:%02d", t.tm_hour, t.tm_min);
+    textV(N104, b, 160, 158, hex(0xFFFFFF), TH.accent2, AL_C);
+  }
+  UI::pill(70, 192, 180, 34, TH.accent2, 60);
+  text(F16, tr("Dotknij, aby wyłączyć", "Tap to stop"), 160, 215, TH.text, AL_C);
+}
+
+void pcDataUpdated() {
+  if (curPage == P_PCMON) needRedraw = true;
+}
+
+// ======================================================================
+//  Renderowanie + przejścia
+// ======================================================================
+void pagesBegin() {
+  G::bind(gfx->getFramebuffer());
+  if (!pageEnabled(curPage)) nextPage(1);
+  pageShownAt = lastInteraction = millis();
+  transDir = 0;
+}
+
+static float easeOut(float t) { return 1 - (1 - t) * (1 - t) * (1 - t); }
+
+static void runTransition(int dir) {
+  if (!cfg.anim || !prevBuf || !nextBuf) return;
+  uint16_t *fbp = G::fb;
+  memcpy(nextBuf, fbp, 320 * 240 * 2);
+  const int N = dir == 2 ? 6 : 9;
+  for (int k = 1; k < N; k++) {
+    float p = easeOut((float)k / N);
+    if (dir == 2) {
+      uint32_t a = (uint32_t)(p * 32);
+      for (int i = 0; i < 320 * 240; i++) {
+        uint32_t b = (prevBuf[i] | ((uint32_t)prevBuf[i] << 16)) & 0x07E0F81F;
+        uint32_t f = (nextBuf[i] | ((uint32_t)nextBuf[i] << 16)) & 0x07E0F81F;
+        b += ((f - b) * a) >> 5;
+        b &= 0x07E0F81F;
+        fbp[i] = (uint16_t)(b | (b >> 16));
+      }
+    } else {
+      int off = (int)(320 * (1 - p));  // ile nowej strony jeszcze poza ekranem
+      for (int y = 0; y < 240; y++) {
+        uint16_t *row = fbp + y * 320, *o = prevBuf + y * 320, *n = nextBuf + y * 320;
+        if (dir > 0) {  // nowa wjeżdża z prawej
+          memcpy(row, o + (320 - off), off * 2);
+          memcpy(row + off, n, (320 - off) * 2);
+        } else {  // nowa wjeżdża z lewej
+          memcpy(row, n + off, (320 - off) * 2);
+          memcpy(row + (320 - off), o, off * 2);
+        }
+      }
+    }
+    gfx->flush();
+    soundLoop();
+  }
+  memcpy(fbp, nextBuf, 320 * 240 * 2);
+}
+
+static int currentView() {
+  if (alarmOn) return 100;
+  if (apMode && !launcherOpen) return 101;
+  if (launcherOpen) return 102;
+  if (showApInfo) return 103;
+  if (notifOn) return 104;
+  return curPage * 1000 + (curPage == P_CRYPTO || curPage == P_FX ? tickIdx : 0) + (curPage == P_PHOTO ? photoIdx * 37 : 0);
+}
+
+static void render() {
+  if (!prevBuf && cfg.anim) {
+    prevBuf = (uint16_t *)ps_malloc(320 * 240 * 2);
+    nextBuf = (uint16_t *)ps_malloc(320 * 240 * 2);
+  }
+  int dir = transDir;
+  transDir = 0;
+  if (dir && prevBuf) memcpy(prevBuf, G::fb, 320 * 240 * 2);  // ostatnia wyświetlona klatka
+  if (alarmOn) drawAlarm();
+  else if (apMode && !launcherOpen) drawSetup();
+  else if (launcherOpen) drawLauncher();
+  else if (showApInfo) drawApInfo();
+  else if (notifOn) drawNotification();
+  else {
+    if (curPage != P_PHOTO && curPage != P_ANALOG) UI::bg();
+    switch (curPage) {
+      case P_CLOCK: drawClock(); break;
+      case P_ANALOG: drawAnalog(); break;
+      case P_WEATHER: drawWeather(); break;
+      case P_FORECAST: drawForecast(); break;
+      case P_CRYPTO: drawCrypto(); break;
+      case P_FX: drawFx(); break;
+      case P_PHOTO: drawPhoto(); break;
+      case P_COUNTDOWN: drawCountdown(); break;
+      case P_PCMON: drawPc(); break;
+      case P_TIMER: drawTimer(); break;
+      case P_WIFISCAN: drawWifiScan(); break;
+      case P_SYSTEM: drawSystem(); break;
+    }
+    // kropki stron tylko na zegarach (pozostałe strony wypełniają cały ekran)
+    if (curPage == P_CLOCK || curPage == P_ANALOG) {
+      int n = 0, cur = 0;
+      for (int i = 0; i < P_COUNT; i++)
+        if (pageEnabled(i)) {
+          if (i == curPage) cur = n;
+          n++;
+        }
+      UI::dots(n, cur, 237);
+    }
+  }
+  int view = currentView();
+  if (dir && view != lastView && lastView >= 0) runTransition(dir);
+  lastView = view;
+  gfx->flush();
+}
+
+// ======================================================================
+//  Dotyk, przycisk BOOT, zdarzenia czasowe
+// ======================================================================
+static void handleTouch() {
+  TouchEvent e = touchPoll();
+  if (e.type == TE_NONE) return;
+  lastInteraction = millis();
+  needRedraw = true;
+  if (cfg.touchBeep && !isNight()) beep(2400, 12);
+  if (alarmOn) {
+    stopAlarm();
+    return;
+  }
+  if (notifOn) {
+    notifOn = false;
+    transDir = 2;
+    return;
+  }
+  if (showApInfo) {
+    showApInfo = false;
+    transDir = 2;
+    return;
+  }
+  if (e.type == TE_LONG) {
+    launcherOpen = !launcherOpen;
+    launcherAt = millis();
+    transDir = 2;
+    return;
+  }
+  if (launcherOpen) {
+    if (e.type == TE_TAP) launcherTap(e.x, e.y);
+    else {
+      launcherOpen = false;
+      transDir = 2;
+    }
+    return;
+  }
+  if (apMode) return;
+  if (e.type == TE_SWIPE_L) {
+    nextPage(1);
+    return;
+  }
+  if (e.type == TE_SWIPE_R) {
+    nextPage(-1);
+    return;
+  }
+  if (e.type != TE_TAP) return;
+  if (curPage == P_TIMER && timerTap(e.x, e.y)) return;
+  if (e.x < 90) nextPage(-1);
+  else if (e.x > 230) nextPage(1);
+  else {
+    if (curPage == P_PHOTO) photoShownAt = 1;
+    else if (curPage == P_WIFISCAN) lastScan = 0;
+    else if (curPage == P_CRYPTO || curPage == P_FX) tickAdvance(curPage, true);
+    else if (curPage == P_WEATHER || curPage == P_FORECAST) netRequestRefresh();
+    else {
+      launcherOpen = true;
+      launcherAt = millis();
+      transDir = 2;
+    }
+  }
+}
+
+static void handleBootButton() {
+  static bool prev = true;
+  static uint32_t tDown = 0;
+  bool now = digitalRead(PIN_BOOT);
+  if (!now && prev) tDown = millis();
+  if (now && !prev && millis() - tDown > 40) {
+    lastInteraction = millis();
+    needRedraw = true;
+    if (alarmOn) stopAlarm();
+    else if (notifOn) notifOn = false, transDir = 2;
+    else if (millis() - tDown > 1500) launcherOpen = !launcherOpen, transDir = 2;
+    else if (launcherOpen) launcherOpen = false, transDir = 2;
+    else nextPage(1);
+  }
+  prev = now;
+}
+
+static void timeEvents() {
+  if (!timeValid()) return;
+  static int lastMin = -1;
+  struct tm t = nowTm();
+  int m = t.tm_hour * 60 + t.tm_min;
+  if (m == lastMin) return;
+  bool first = lastMin < 0;
+  lastMin = m;
+  if (first) return;
+  if (cfg.alarmOn && m == cfg.alarmTime && ((cfg.alarmDays >> ((t.tm_wday + 6) % 7)) & 1)) startAlarm();
+  else if (cfg.chime && t.tm_min == 0 && !isNight()) playMelody(MEL_CHIME, MEL_CHIME_N);
+}
+
+void themeChanged() {
+  UI::theme(cfg.theme);
+  dialKey = -1;
+  needRedraw = true;
+}
+
+void pagesLoop() {
+  if (calibRequested) {
+    calibRequested = false;
+    touchCalibrate();
+    needRedraw = true;
+  }
+  handleTouch();
+  handleBootButton();
+  timeEvents();
+  timerTick();
+  scanTick();
+
+  if (notifOn && (int32_t)(millis() - notifUntil) > 0) {
+    notifOn = false;
+    needRedraw = true;
+    transDir = 2;
+  }
+  if (alarmOn && millis() - alarmStarted > 120000) stopAlarm();
+  if (showApInfo && millis() - lastInteraction > 120000) {
+    showApInfo = false;
+    needRedraw = true;
+  }
+  if (launcherOpen && millis() - launcherAt > 20000) {
+    launcherOpen = false;
+    needRedraw = true;
+    transDir = 2;
+  }
+
+  uint8_t br = cfg.brightness;
+  if (isNight() && !alarmOn && !notifOn && millis() - lastInteraction > 20000) br = cfg.nightBrightness;
+  setBacklight(br);
+
+  bool busy = launcherOpen || showApInfo || notifOn || alarmOn || apMode || (curPage == P_TIMER && tmRunning);
+  uint32_t pageMs = cfg.pageInterval * 1000UL;
+  if (curPage == P_CRYPTO || curPage == P_FX) pageMs = max(pageMs, (uint32_t)(tickCount(curPage) * cfg.tickerSec * 1000UL));
+  if (cfg.autoRotate && !busy && millis() - lastInteraction > 30000 && millis() - pageShownAt > pageMs) nextPage(1);
+
+  // zmiana pozycji notowań / zdjęcia – przed rysowaniem, żeby zadziałało przejście
+  bool overlay = launcherOpen || notifOn || showApInfo || apMode || alarmOn;
+  if (!overlay && (curPage == P_CRYPTO || curPage == P_FX)) tickAdvance(curPage, false);
+  if (!overlay && curPage == P_PHOTO && !photos.empty() && photoShownAt && millis() - photoShownAt > cfg.photoInterval * 1000UL) {
+    photoNext = true;
+    photoShownAt = millis();
+    transDir = 2;
+    needRedraw = true;
+  }
+  // częstotliwość odświeżania: animowane elementy częściej, reszta co sekundę
+  uint32_t gap = 1000;
+  if (alarmOn) gap = 50;
+  else if (!overlay && curPage == P_ANALOG) gap = 100;
+  else if (!overlay && curPage == P_CLOCK && cfg.showSeconds) gap = 200;
+  else if (!overlay && curPage == P_TIMER && tmRunning) gap = tmMode == 1 ? 100 : 250;
+  if (isNight() && !alarmOn) gap = max(gap, (uint32_t)1000);
+  int sec = timeValid() ? nowTm().tm_sec : (millis() / 1000) % 60;
+  static uint32_t lastFrame = 0;
+  // zabezpieczenie: jeśli klatka rysuje się dłużej, niż zakładano, zwolnij animacje
+  static uint32_t renderCost = 0;
+  gap = max(gap, renderCost * 2);
+  if (needRedraw || sec != lastSec || millis() - lastFrame >= gap) {
+    needRedraw = false;
+    lastSec = sec;
+    lastFrame = millis();
+    uint32_t t0 = millis();
+    render();
+    uint32_t dt = millis() - t0;
+    renderCost = (renderCost * 3 + dt) / 4;  // średnia krocząca
+  }
+}

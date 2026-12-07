@@ -1,0 +1,56 @@
+name: Build firmware
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+
+      - name: Install PlatformIO and esptool
+        run: pip install --upgrade platformio "esptool>=5"
+
+      - name: Build
+        run: pio run -e nm-cyd-c5
+
+      - name: Create flashable images
+        run: |
+          B=.pio/build/nm-cyd-c5
+          mkdir -p release
+          esptool --chip esp32c5 merge-bin -o release/lumen-desk-full-0x0.bin \
+            --flash-mode keep --flash-size 16MB \
+            0x2000 $B/bootloader.bin 0x8000 $B/partitions.bin \
+            0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
+            0x10000 $B/firmware.bin
+          cp $B/firmware.bin release/lumen-desk-ota.bin
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lumen-desk-firmware
+          path: release/*.bin
+
+      - name: Attach to release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*.bin
