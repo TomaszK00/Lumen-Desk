@@ -54,7 +54,7 @@
 - ESP32-C5 (RISC-V, 240 MHz), Wi-Fi 6 at **2.4 + 5 GHz**, BLE 5
 - 16 MB flash, 8 MB PSRAM
 - 2.8" 320×240 ST7789 TFT with an XPT2046 resistive touch panel
-- microSD slot, a WS2812 RGB LED, an SC8002B audio amplifier (connect a small 8 Ω speaker to **SPEAK**)
+- microSD slot, a WS2812 RGB LED, an on-board SC8002B audio amplifier: plug a small 8 Ω speaker straight into **SPEAK**, no extra amplifier module needed
 - two USB-C ports (native USB and CH340)
 
 Pin mapping and details: [docs/HARDWARE.md](docs/HARDWARE.md)

@@ -38,4 +38,5 @@
 
 - The display runs at a 40 MHz SPI clock. If you see image noise, lower it to 20 MHz with `-DTFT_SPI_HZ=20000000`.
 - Without an FPU, the graphics engine keeps anti-aliasing math to the edges of shapes. The frame rate adapts automatically if a screen takes longer to draw.
-- Any small 8 Ω, 0.5–1 W speaker works with the `SPEAK` connector.
+- **Speaker:** the amplifier is already on the board, so no extra amplifier module is needed. Plug a small 8 Ω, 0.5–2 W speaker straight into `SPEAK` (2-pin, 1.25 mm pitch, sold as "MX1.25 2P" / "JST 1.25"). Polarity doesn't matter.
+- The SC8002B output is bridged (BTL): **never connect either speaker wire to GND**, and don't use it as a line output for headphones or another amplifier.

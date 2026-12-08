@@ -84,6 +84,10 @@ rest_command:
     payload: '{"title": "{{ title }}", "text": "{{ message }}"}'
 ```
 
+## 🔊 Głośnik
+
+Wzmacniacz audio (SC8002B) jest już na płytce, więc **nie potrzeba żadnego dodatkowego modułu**. Wystarczy podłączyć mały głośniczek 8 Ω (0,5–2 W) bezpośrednio do złącza **SPEAK** (2 piny, raster 1,25 mm, w sklepach jako „MX1.25 2P” lub „JST 1.25”). Biegunowość nie ma znaczenia. Wyjście jest mostkowe, więc **nie łącz żadnego przewodu głośnika z masą (GND)**.
+
 Pełne API jest opisane w pliku [docs/API.md](docs/API.md), a sprzęt i piny w [docs/HARDWARE.md](docs/HARDWARE.md).
 
 ## 📄 Licencja
