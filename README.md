@@ -89,7 +89,9 @@ esptool --chip esp32c5 --port COM5 write-flash 0x0 lumen-desk-full-0x0.bin
 2. Clone this repository and open the folder.
 3. Click **Upload**. Libraries and the [pioarduino](https://github.com/pioarduino/platform-espressif32) platform (Arduino-ESP32 3.3+, required for the ESP32-C5) are downloaded automatically.
 
-Later updates can be installed over the air: open the web panel, go to **Tools → Firmware update** and choose `lumen-desk-ota.bin`.
+Later updates install over the air. From version 2.10.0 the device checks GitHub for new releases by itself and asks before installing (on the screen or in the web panel under **Tools → Update from GitHub**). You can also upload `lumen-desk-ota.bin` yourself under **Tools → Firmware update**.
+
+> **Maintainers:** a release tag must match `FW_VERSION` in `src/app.h` (e.g. `v2.10.0`), otherwise the release build fails. The workflow attaches `lumen-desk-ota.bin`, which is the file devices download.
 
 ## 🛠 First start
 

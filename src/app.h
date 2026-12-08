@@ -6,7 +6,7 @@
 #include <ArduinoJson.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "2.9.0"
+#define FW_VERSION "2.10.0"
 #define FW_NAME "Lumen Desk"
 
 // ---------- Piny NM-CYD-C5 ----------
@@ -135,6 +135,7 @@ struct Config {
   AlarmCfg alarms[MAX_ALARMS];
   uint8_t alarmCount = 0;
   uint8_t clockFace = 0;  // 0 = cyfrowy, 1 = tarcza
+  bool updCheck = true;   // sprawdzaj aktualizacje na GitHubie
   // LED RGB
   uint8_t ledMode = 1;  // 0 wył., 1 tylko powiadomienia, 2 kolor wg temperatury, 3 tęcza
   uint8_t ledBright = 40;
@@ -337,6 +338,22 @@ bool alarmRinging();
 void pcDataUpdated();
 void themeChanged();
 bool anyAlarmOn();
+
+// ---- aktualizacje z GitHuba ----
+#define UPD_REPO "TomaszK00/Lumen-Desk"
+#define UPD_ASSET "lumen-desk-ota.bin"
+struct UpdInfo {
+  bool checked = false, avail = false;
+  int code = 0;           // ostatni kod HTTP sprawdzania
+  uint32_t checkedAt = 0; // millis()
+  String latest, notes, url, digest;
+  uint32_t size = 0;
+};
+extern UpdInfo upd;
+extern volatile bool updInstallReq;
+bool updateCheck();          // zapytanie do GitHuba (blokuje ~1–2 s)
+void updateRequestCheck();   // sprawdzenie w tle (zadanie sieciowe)
+void updateInstall();        // pobranie i instalacja – w głównej pętli
 void bootIntro();
 void drawSplash(const char *line1, const char *line2, int progress);
 bool isNight();

@@ -101,9 +101,37 @@ static void handleRestore() {
   scheduleReboot();
 }
 
+static void updJson(JsonObject o) {
+  o["checked"] = upd.checked;
+  o["avail"] = upd.avail;
+  o["latest"] = upd.latest;
+  o["code"] = upd.code;
+  if (upd.avail) o["notes"] = upd.notes;
+}
+
+static void handleUpdCheck() {
+  updateCheck();
+  JsonDocument d;
+  updJson(d.to<JsonObject>());
+  d["current"] = FW_VERSION;
+  String out;
+  serializeJson(d, out);
+  server.send(200, "application/json", out);
+}
+
+static void handleUpdInstall() {
+  if (!upd.avail) {
+    server.send(409, "text/plain", "no update");
+    return;
+  }
+  server.send(200, "text/plain", "OK");
+  updInstallReq = true;  // instalacja w głównej pętli (z postępem na ekranie)
+}
+
 static void handleStatus() {
   JsonDocument d;
   d["fw"] = FW_VERSION;
+  updJson(d["upd"].to<JsonObject>());
   char tb[32] = "--:--";
   if (timeValid()) {
     time_t n = time(nullptr);
@@ -391,6 +419,8 @@ void webBegin() {
   server.on("/api/config", HTTP_POST, handlePostConfig);
   server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/backup", HTTP_GET, handleBackup);
+  server.on("/api/update/check", HTTP_GET, handleUpdCheck);
+  server.on("/api/update/install", HTTP_POST, handleUpdInstall);
   server.on("/api/restore", HTTP_POST, handleRestore);
   server.on("/api/scan", HTTP_GET, handleScan);
   server.on("/api/page", handlePage);

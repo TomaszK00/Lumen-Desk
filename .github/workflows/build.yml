@@ -32,6 +32,16 @@ jobs:
       - name: Install PlatformIO and esptool
         run: pip install --upgrade platformio "esptool>=5"
 
+      - name: Check that the tag matches FW_VERSION
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
+        run: |
+          V=$(grep -oP 'FW_VERSION "\K[^"]+' src/app.h)
+          T="${GITHUB_REF_NAME#v}"
+          if [ "$V" != "$T" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match FW_VERSION $V in src/app.h – devices would keep offering this update."
+            exit 1
+          fi
+
       - name: Build
         run: pio run -e nm-cyd-c5
 
@@ -56,8 +66,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: release/*.bin
-          name: Lumen Desk ${{ github.ref_name }}
+          append_body: true
           body: |
+
+            ---
             **Flash:** `lumen-desk-full-0x0.bin` at address `0x0` (esptool-js in Chrome/Edge or `esptool write-flash 0x0 …`).
-            **Update over the air:** web panel → Tools → Firmware update → `lumen-desk-ota.bin`.
+            **Update over the air:** devices on 2.10.0 or newer find this release by themselves (web panel → Tools → Update from GitHub, or the prompt on the screen); older versions: web panel → Tools → Firmware update → `lumen-desk-ota.bin`.
             See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md).

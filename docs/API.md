@@ -58,6 +58,8 @@ curl "http://lumendesk.local/api/notify?title=Door&text=Someone%20is%20at%20the%
 | `GET /api/refresh?what=crypto\|fx\|stocks` | Refresh data now (all data if `what` is omitted) |
 | `GET /api/hotspot?on=1\|0` | Service hotspot on or off |
 | `GET /api/alarm/stop` | Stop a ringing alarm |
+| `GET /api/update/check` | Ask GitHub for the latest release now; returns `current`, `latest`, `avail`, `notes`, `code` |
+| `POST /api/update/install` | Download and install the available update (progress on the device screen, then restart) |
 | `POST /api/calibrate` | Start touch calibration |
 | `POST /api/reboot` | Restart |
 | `POST /api/reset` | Factory reset (photos are kept) |

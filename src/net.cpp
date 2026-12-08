@@ -5,6 +5,8 @@
 #include <HTTPClient.h>
 #include <DNSServer.h>
 #include <ESPmDNS.h>
+#include <Update.h>
+#include <mbedtls/sha256.h>
 
 WeatherData weather;
 CryptoData crypto;
@@ -190,6 +192,173 @@ static bool getJson(const String &url, JsonDocument &doc, JsonDocument *filter =
   http.end();
   if (e) Serial.printf("[http] JSON: %s  %s\n", e.c_str(), url.c_str());
   return !e;
+}
+
+// ---------------- Aktualizacje z GitHuba ----------------
+// Połączenia z weryfikacją certyfikatu (wbudowany zestaw CA z ESP-IDF), a pobrany plik jest dodatkowo
+// sprawdzany sumą SHA-256 podaną przez GitHub dla załącznika wydania.
+UpdInfo upd;
+volatile bool updInstallReq = false;
+static volatile bool updCheckReq = false, netPaused = false;
+extern const uint8_t crtBundleStart[] asm("_binary_x509_crt_bundle_start");
+extern const uint8_t crtBundleEnd[] asm("_binary_x509_crt_bundle_end");
+
+static void secureClient(WiFiClientSecure &c) { c.setCACertBundle(crtBundleStart, crtBundleEnd - crtBundleStart); }
+
+static void parseVer(const char *s, int v[3]) {
+  v[0] = v[1] = v[2] = 0;
+  while (*s && (*s < '0' || *s > '9')) s++;
+  sscanf(s, "%d.%d.%d", &v[0], &v[1], &v[2]);
+}
+static bool newerThan(const String &a, const char *b) {
+  int x[3], y[3];
+  parseVer(a.c_str(), x);
+  parseVer(b, y);
+  for (int i = 0; i < 3; i++)
+    if (x[i] != y[i]) return x[i] > y[i];
+  return false;
+}
+
+bool updateCheck() {
+  WiFiClientSecure cli;
+  secureClient(cli);
+  HTTPClient http;
+  http.useHTTP10(true);
+  http.setTimeout(12000);
+  http.setConnectTimeout(8000);
+  http.setUserAgent("LumenDesk/" FW_VERSION);
+  if (!http.begin(cli, "https://api.github.com/repos/" UPD_REPO "/releases/latest")) return false;
+  http.addHeader("Accept", "application/vnd.github+json");
+  int code = http.GET();
+  upd.code = code;
+  upd.checkedAt = millis();
+  if (code != 200) {
+    Serial.printf("[upd] HTTP %d\n", code);
+    http.end();
+    if (code == 404) upd.checked = true, upd.avail = false;  // brak wydań
+    return false;
+  }
+  JsonDocument filter, doc;
+  filter["tag_name"] = true;
+  filter["body"] = true;
+  filter["assets"][0]["name"] = true;
+  filter["assets"][0]["browser_download_url"] = true;
+  filter["assets"][0]["size"] = true;
+  filter["assets"][0]["digest"] = true;
+  DeserializationError e = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
+  http.end();
+  if (e) return false;
+  String tag = doc["tag_name"] | "", url, dig;
+  uint32_t size = 0;
+  for (JsonObject a : doc["assets"].as<JsonArray>())
+    if (String(a["name"] | "") == UPD_ASSET) {
+      url = a["browser_download_url"] | "";
+      dig = a["digest"] | "";
+      size = a["size"] | 0;
+    }
+  String notes = doc["body"] | "";
+  notes.replace("\r", "");
+  if (notes.length() > 1500) notes = notes.substring(0, 1500);
+  upd.latest = tag;
+  upd.url = url;
+  upd.digest = dig;
+  upd.size = size;
+  upd.notes = notes;
+  upd.avail = tag.length() && url.length() && newerThan(tag, FW_VERSION);
+  upd.checked = true;
+  Serial.printf("[upd] najnowsza %s, mam %s -> %s\n", tag.c_str(), FW_VERSION, upd.avail ? "jest aktualizacja" : "aktualna");
+  if (upd.avail) needRedraw = true;
+  return true;
+}
+
+void updateRequestCheck() { updCheckReq = true; }
+
+static void updFail(const char *pl, const char *en) {
+  Serial.printf("[upd] błąd: %s\n", en);
+  drawSplash(tr("Aktualizacja nieudana", "Update failed"), tr(pl, en), 0);
+  delay(3500);
+  netPaused = false;
+  needRedraw = true;
+}
+
+void updateInstall() {
+  if (!upd.avail || !upd.url.length()) return;
+  netPaused = true;
+  soundStop();
+  delay(300);  // niech zadanie sieciowe skończy bieżące zapytanie
+  setBacklight(max<int>(cfg.brightness, 120));
+  drawSplash(tr("Aktualizacja", "Updating"), tr("Łączenie z GitHubem…", "Connecting to GitHub…"), 0);
+  WiFiClientSecure cli;
+  secureClient(cli);
+  HTTPClient http;
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setTimeout(15000);
+  http.setConnectTimeout(10000);
+  http.setUserAgent("LumenDesk/" FW_VERSION);
+  if (!http.begin(cli, upd.url)) return updFail("Nie można połączyć", "Cannot connect");
+  int code = http.GET();
+  if (code != 200) {
+    http.end();
+    return updFail("Serwer odpowiedział błędem", "Server returned an error");
+  }
+  int len = http.getSize();
+  if (len <= 0) len = upd.size;
+  if (len <= 0 || !Update.begin(len)) {
+    http.end();
+    return updFail("Za mało miejsca na plik", "Not enough space");
+  }
+  WiFiClient *st = http.getStreamPtr();
+  uint8_t *buf = (uint8_t *)malloc(4096);
+  mbedtls_sha256_context sha;
+  mbedtls_sha256_init(&sha);
+  mbedtls_sha256_starts(&sha, 0);
+  int got = 0, lastPct = -1;
+  uint32_t lastData = millis();
+  bool writeErr = false;
+  while (got < len && buf) {
+    int av = st->available();
+    if (av > 0) {
+      int n = st->readBytes(buf, min(av, 4096));
+      if (n <= 0) continue;
+      mbedtls_sha256_update(&sha, buf, n);
+      if (Update.write(buf, n) != (size_t)n) {
+        writeErr = true;
+        break;
+      }
+      got += n;
+      lastData = millis();
+      int pct = (int)((int64_t)got * 100 / len);
+      if (pct != lastPct && pct % 2 == 0) {
+        lastPct = pct;
+        char l2[48];
+        snprintf(l2, sizeof l2, "%s %s  ·  %d%%", tr("Pobieranie", "Downloading"), upd.latest.c_str(), pct);
+        drawSplash(tr("Aktualizacja", "Updating"), l2, min(pct, 99));
+      }
+    } else if (!http.connected() || millis() - lastData > 20000) break;
+    else delay(2);
+  }
+  free(buf);
+  uint8_t hash[32];
+  mbedtls_sha256_finish(&sha, hash);
+  mbedtls_sha256_free(&sha);
+  http.end();
+  if (writeErr || got != len) {
+    Update.abort();
+    return updFail("Przerwane pobieranie", "Download interrupted");
+  }
+  if (upd.digest.startsWith("sha256:")) {
+    char hex[65];
+    for (int i = 0; i < 32; i++) sprintf(hex + 2 * i, "%02x", hash[i]);
+    if (!upd.digest.substring(7).equalsIgnoreCase(hex)) {
+      Update.abort();
+      return updFail("Plik uszkodzony (suma SHA-256)", "Corrupted file (SHA-256)");
+    }
+  }
+  if (!Update.end(true)) return updFail("Nie udało się zapisać", "Could not write firmware");
+  drawSplash(tr("Aktualizacja", "Updating"), tr("Gotowe – uruchamiam ponownie", "Done – restarting"), 100);
+  Serial.println("[upd] OK, restart");
+  delay(1200);
+  ESP.restart();
 }
 
 static int dow(int y, int m, int d) {  // 0 = niedziela
@@ -508,8 +677,14 @@ static void netTask(void *) {
   bool firstW = true, firstA = true, firstC = true, firstF = true, firstS = true;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(1000));
-    if (apMode || WiFi.status() != WL_CONNECTED) continue;
+    if (netPaused || apMode || WiFi.status() != WL_CONNECTED) continue;
     uint32_t now = millis();
+    // aktualizacje: minutę po starcie, potem co 6 godzin (lub na żądanie)
+    if (updCheckReq || (cfg.updCheck && timeValid() && now > 60000 &&
+                        (!upd.checkedAt || now - upd.checkedAt > (upd.checked ? 6 * 3600000UL : 15 * 60000UL)))) {
+      updCheckReq = false;
+      updateCheck();
+    }
     if (refreshReq) {
       refreshReq = false;
       firstW = firstA = firstC = firstF = firstS = true;

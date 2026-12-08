@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.0
+- **Updates from GitHub**: the device checks the latest release a minute after start and then every 6 hours. When a newer version is out, it shows a prompt with the release notes (*Install* / *Later*, reminder after 24 h; never at night). Also in the web panel (*Tools → Update from GitHub*, plus a banner at the top) and in the System screen settings
+- Downloads use verified HTTPS (ESP-IDF certificate bundle) and the file is checked against the SHA-256 digest published by GitHub before it is installed; settings are kept and the device restarts by itself
+- Menu, screen settings and the alarm editor close after 10 s without a touch
+- Release workflow: fails if the tag does not match `FW_VERSION`, and keeps your own release notes (flashing info is appended)
+
 ## 2.9.0
 - One clock screen: choose **digital** or **analog dial** in the clock settings (menu → hold the Clock icon) or in the web panel; a setup that used only the analog clock switches to the dial automatically
 - New **Alarms** screen in place of the analog clock: up to 5 alarms, each ringing every day, on chosen weekdays or once (a one-time alarm turns itself off after ringing, optionally on a set date from the web panel); shows the next alarm and how long until it

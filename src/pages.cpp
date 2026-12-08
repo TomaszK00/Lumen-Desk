@@ -1507,7 +1507,7 @@ struct SRow {
   bool wrap = false;                // kroki zawijane (np. godziny)
   bool time = false;                // wartość w minutach doby (HH:MM)
 };
-enum { K_TOG = 0, K_SLIDE = 1, K_STEP = 2 };
+enum { K_TOG = 0, K_SLIDE = 1, K_STEP = 2, K_ACT = 3 };
 
 static const int V_PER[] = {1, 2, 3, 4};
 static const char *const L_PER_PL[] = {"duży widok", "2 na ekranie", "3 na ekranie", "4 na ekranie"};
@@ -1630,6 +1630,16 @@ static int rowsFor(int p, SRow *r) {
       break;
     case P_SYSTEM:
       r[n++] = {"Hotspot zawsze wł.", "Hotspot always on", [] { return (int)cfg.svcAlways; }, [](int v) { cfg.svcAlways = v; }, nullptr, nullptr, nullptr, 0, nullptr};
+      r[n++] = {"Sprawdzaj aktualizacje", "Check for updates", [] { return (int)cfg.updCheck; }, [](int v) { cfg.updCheck = v; }, nullptr, nullptr, nullptr, 0,
+                [] { if (cfg.updCheck) updateRequestCheck(); }};
+      {
+        SRow a = {"Aktualizacja", "Update", [] { return 0; }, [](int) {
+                    if (upd.avail) updInstallReq = true;
+                    else updateRequestCheck();
+                  }, nullptr, nullptr, nullptr, 0, nullptr};
+        a.kind = K_ACT;
+        r[n++] = a;
+      }
       break;
   }
   return n;
@@ -1649,6 +1659,17 @@ static void drawSettingRow(const SRow &r, int y) {
   text(F13, cfg.lang == 1 ? r.en : r.pl, 22, y + 22, TH.text);
   int v = r.get();
   char buf[16];
+  if (r.kind == K_ACT) {  // wiersz-przycisk (aktualizacja)
+    const char *lbl;
+    char vb[32];
+    if (upd.avail) snprintf(vb, sizeof vb, "%s %s", tr("zainstaluj", "install"), upd.latest.c_str()), lbl = vb;
+    else if (upd.checked) snprintf(vb, sizeof vb, "%s %s", FW_VERSION, tr("· aktualna", "· up to date")), lbl = vb;
+    else lbl = tr("sprawdź teraz", "check now");
+    text(F13B, lbl, 284, y + 22, upd.avail ? TH.accent2 : TH.accent, AL_R);
+    line(292, y + 12, 297, y + 17, 1.5f, TH.text2);
+    line(297, y + 17, 292, y + 22, 1.5f, TH.text2);
+    return;
+  }
   if (r.kind == K_SLIDE) {
     float f = (float)(v - r.lo) / (r.hi - r.lo);
     UI::progress(150, y + 15, 106, 5, f, TH.accent);
@@ -1790,6 +1811,11 @@ static void settingsTap(int x, int y) {
   if (row < 0 || row >= SR_PER || i >= n || y - SR_Y0 - row * SR_STEP > SR_H) return;
   SRow &w = r[i];
   int v = w.get();
+  if (w.kind == K_ACT) {
+    w.set(0);
+    if (updInstallReq) launcherOpen = false, setPage = -1;
+    return;
+  }
   if (w.kind == K_SLIDE) {
     int nv;
     if (x < 140) nv = v - w.step;  // dotknięcie podpisu = krok w dół
@@ -1878,6 +1904,58 @@ static void drawNotification() {
   text(F20, t.c_str(), 76, 73, TH.text);
   UI::wrap(F16, notifText.c_str(), 32, 112, 256, 22, TH.text2, 4);
   text(F11, tr("dotknij, aby zamknąć", "tap to dismiss"), 160, 228, TH.text3, AL_C);
+}
+
+// ======================================================================
+//  Aktualizacja z GitHuba – pytanie o zgodę
+// ======================================================================
+static bool showUpd = false;
+static String updShownFor;
+static uint32_t updSnooze = 0;
+static const int UPB_Y = 196;
+
+static void updLater() {  // „Później”: przypomnij za dobę
+  showUpd = false;
+  updShownFor = "";
+  updSnooze = millis() + 24 * 3600000UL;
+  transDir = 2;
+}
+
+static void drawUpdPrompt() {
+  UI::bg();
+  rect(0, 0, 320, 240, TH.bg0, 90);
+  glow(40, 34, 34, TH.accent, 70);
+  iconC(I30, IC_DOWNLOAD, 40, 34, TH.accent);
+  text(F16, tr("Dostępna aktualizacja", "Update available"), 70, 28, TH.text);
+  char b[64];
+  snprintf(b, sizeof b, "Lumen Desk %s  ·  %s %s", upd.latest.c_str(), tr("masz", "you have"), FW_VERSION);
+  text(F13, b, 70, 47, TH.text2);
+  // pierwsze punkty z opisu wydania
+  UI::card(10, 62, 300, 126, 12);
+  String n = upd.notes;
+  int y = 82, lines = 0;
+  while (n.length() && lines < 5 && y < 180) {
+    int nl = n.indexOf('\n');
+    String ln = nl < 0 ? n : n.substring(0, nl);
+    n = nl < 0 ? "" : n.substring(nl + 1);
+    ln.trim();
+    if (!ln.length() || ln.startsWith("#") || ln.startsWith("`")) continue;
+    if (ln.startsWith("- ") || ln.startsWith("* ")) ln = ln.substring(2);
+    ln.replace("**", "");
+    ln.replace("`", "");
+    int room = 5 - lines;
+    if (room <= 0) break;
+    circle(22, y - 4, 2.2f, TH.accent);
+    int used = UI::wrap(F13, ln.c_str(), 32, y, 270, 19, TH.text2, min(2, room));
+    if (used < 1) used = 1;
+    y += used * 19 + 4;
+    lines += used;
+  }
+  if (!lines) text(F13, tr("Szczegóły są w panelu www i na GitHubie.", "Details are in the web panel and on GitHub."), 22, 100, TH.text3);
+  UI::pill(10, UPB_Y, 146, 34, TH.accent, 255);
+  text(F13B, tr("Zainstaluj", "Install"), 83, UPB_Y + 22, TH.bg0, AL_C);
+  UI::pill(164, UPB_Y, 146, 34, TH.stroke, 40);
+  text(F13B, tr("Później", "Later"), 237, UPB_Y + 22, TH.text, AL_C);
 }
 
 // ======================================================================
@@ -2252,6 +2330,7 @@ static int currentView() {
   if (apMode && !launcherOpen) return 101;
   if (launcherOpen) return setPage >= 0 ? 200 + setPage * 4 + setSub : 102;
   if (showApInfo) return 103;
+  if (showUpd) return 105;
   if (notifOn) return 104;
   return curPage * 1000 + (curPage == P_ALARMS ? 500 + alarmEdit : 0) + (curPage == P_CRYPTO || curPage == P_FX || curPage == P_STOCKS ? tickIdx : 0) + (curPage == P_PHOTO ? photoIdx * 37 : 0);
 }
@@ -2269,6 +2348,7 @@ static void render() {
   else if (launcherOpen && setPage >= 0) drawPageSettings();
   else if (launcherOpen) drawLauncher();
   else if (showApInfo) drawApInfo();
+  else if (showUpd) drawUpdPrompt();
   else if (notifOn) drawNotification();
   else {
     bool analog = curPage == P_CLOCK && cfg.clockFace == 1;
@@ -2321,6 +2401,13 @@ static void handleTouch() {
   if (notifOn) {
     notifOn = false;
     transDir = 2;
+    return;
+  }
+  if (showUpd) {
+    if (e.type == TE_TAP && e.y >= UPB_Y - 4) {
+      if (e.x < 160) updInstallReq = true;  // zainstaluj
+      else updLater();
+    }
     return;
   }
   if (showApInfo) {
@@ -2475,20 +2562,36 @@ void pagesLoop() {
     showApInfo = false;
     needRedraw = true;
   }
-  if (launcherOpen && millis() - launcherAt > (setPage >= 0 ? 40000UL : 20000UL)) {
+  if (launcherOpen && millis() - launcherAt > 10000UL) {
     launcherOpen = false;
     needRedraw = true;
     transDir = 2;
   }
 
   if (!launcherOpen) setPage = -1;
-  if (alarmEdit >= 0 && (curPage != P_ALARMS || millis() - lastInteraction > 60000)) alarmEditClose();
+  if (alarmEdit >= 0 && (curPage != P_ALARMS || millis() - lastInteraction > 10000)) alarmEditClose();
+  // okno aktualizacji: pokaż, gdy jest nowa wersja i nic innego nie jest otwarte
+  if (!showUpd && upd.avail && updShownFor != upd.latest && millis() >= updSnooze && !launcherOpen && alarmEdit < 0 && !alarmOn &&
+      !notifOn && !showApInfo && !apMode && !isNight()) {
+    showUpd = true;
+    updShownFor = upd.latest;
+    lastInteraction = millis();
+    transDir = 2;
+    playMelody(MEL_NOTIFY, MEL_NOTIFY_N);
+  }
+  if (showUpd && millis() - lastInteraction > 60000) updLater();
+  if (updInstallReq) {
+    updInstallReq = false;
+    showUpd = false;
+    updateInstall();
+    transDir = 2;
+  }
   if (!launcherOpen && !pageEnabled(curPage)) nextPage(1);
   uint8_t br = cfg.brightness;
   if (isNight() && !alarmOn && !notifOn && millis() - lastInteraction > 20000) br = cfg.nightBrightness;
   setBacklight(br);
 
-  bool busy = alarmEdit >= 0 || launcherOpen || showApInfo || notifOn || alarmOn || apMode || (curPage == P_TIMER && tmRunning);
+  bool busy = showUpd || alarmEdit >= 0 || launcherOpen || showApInfo || notifOn || alarmOn || apMode || (curPage == P_TIMER && tmRunning);
   uint32_t pageMs = cfg.pageInterval * 1000UL;
   bool ticker = curPage == P_CRYPTO || curPage == P_FX || curPage == P_STOCKS;
   bool carousel = groupCount() > 1 && inGroup(curPage);
@@ -2498,7 +2601,7 @@ void pagesLoop() {
   if ((cfg.autoRotate || carousel) && !busy && millis() - lastInteraction > idle && millis() - pageShownAt > pageMs) autoNext();
 
   // zmiana pozycji notowań / zdjęcia – przed rysowaniem, żeby zadziałało przejście
-  bool overlay = launcherOpen || notifOn || showApInfo || apMode || alarmOn;
+  bool overlay = showUpd || launcherOpen || notifOn || showApInfo || apMode || alarmOn;
   if (!overlay && (curPage == P_CRYPTO || curPage == P_FX || curPage == P_STOCKS)) tickAdvance(curPage, false);
   if (!overlay && curPage == P_PHOTO && !photos.empty() && photoShownAt && millis() - photoShownAt > cfg.photoInterval * 1000UL) {
     photoNext = true;

@@ -84,6 +84,10 @@ Kolejne wersje wgrasz bez kabla: w panelu WWW wejdź w **Narzędzia → Aktualiz
 | **BOOT** krótko / długo | następna strona / menu |
 | **BOOT** przy włączaniu | kalibracja dotyku |
 
+## ⬇ Aktualizacje
+
+Od wersji 2.10.0 Lumen Desk sam sprawdza na GitHubie, czy jest nowa wersja (minutę po starcie i potem co 6 godzin). Gdy jest, pokazuje na ekranie opis zmian i pyta: **Zainstaluj** albo **Później** (przypomni po dobie, nigdy w nocy). To samo znajdziesz w panelu www: **Narzędzia → Aktualizacja z GitHuba**. Plik jest pobierany po HTTPS z weryfikacją certyfikatu i sprawdzany sumą SHA-256, a ustawienia zostają.
+
 ## 🏢 Sieć firmowa lub hotelowa
 
 Jeśli panel nie otwiera się pod adresem IP, przytrzymaj palec na ekranie i w menu kliknij **Hotspot** (albo przytrzymaj kartę Wi-Fi na stronie *System*). Połącz telefon z siecią `LumenDesk-XXXX` (hasło i kod QR są na ekranie) i otwórz `http://192.168.4.1`. Lumen Desk przez cały czas korzysta z internetu przez firmowe Wi-Fi.

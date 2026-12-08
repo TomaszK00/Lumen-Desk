@@ -73,3 +73,4 @@ extern const AAFont I30;
 #define IC_VOLUME ""
 #define IC_SUNMOON ""
 #define IC_PALETTE ""
+#define IC_DOWNLOAD ""
