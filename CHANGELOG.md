@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.9.0
+- One clock screen: choose **digital** or **analog dial** in the clock settings (menu → hold the Clock icon) or in the web panel; a setup that used only the analog clock switches to the dial automatically
+- New **Alarms** screen in place of the analog clock: up to 5 alarms, each ringing every day, on chosen weekdays or once (a one-time alarm turns itself off after ringing, optionally on a set date from the web panel); shows the next alarm and how long until it
+- On-device alarm editor: hour and minute −/+, mode, weekday chips, delete
+- Web panel: a new Alarms section (on/off, time, mode, weekdays, date for one-time alarms, optional name); the old single alarm is migrated automatically
+- The ringing screen shows the alarm's name; settings with more than four rows get page arrows
+
 ## 2.8.1
 - Menu: the brightness slider is removed (brightness is now under Display), and the icon grid uses the freed space
 

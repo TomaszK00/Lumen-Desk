@@ -67,22 +67,22 @@ static bool scanning = false;
 static uint16_t *dialBuf = nullptr;
 static int dialKey = -1;
 
-static const char *PAGE_PL[] = {"Zegar", "Zegar analogowy", "Pogoda", "Prognoza", "Kryptowaluty", "Kursy walut", "Album",
+static const char *PAGE_PL[] = {"Zegar", "Alarmy", "Pogoda", "Prognoza", "Kryptowaluty", "Kursy walut", "Album",
                                 "Odliczanie", "Monitor PC", "Minutnik", "Skaner Wi-Fi", "System", "Spółki"};
-static const char *PAGE_EN[] = {"Clock", "Analog clock", "Weather", "Forecast", "Crypto", "Currencies", "Photos",
+static const char *PAGE_EN[] = {"Clock", "Alarms", "Weather", "Forecast", "Crypto", "Currencies", "Photos",
                                 "Countdown", "PC monitor", "Timer", "Wi-Fi scanner", "System", "Stocks"};
-static const char *PAGE_SHORT_PL[] = {"Zegar", "Tarcza", "Pogoda", "Prognoza", "Krypto", "Waluty", "Album",
+static const char *PAGE_SHORT_PL[] = {"Zegar", "Alarmy", "Pogoda", "Prognoza", "Krypto", "Waluty", "Album",
                                       "Odliczanie", "PC", "Minutnik", "Wi-Fi", "System", "Spółki"};
-static const char *PAGE_SHORT_EN[] = {"Clock", "Analog", "Weather", "Forecast", "Crypto", "FX", "Photos",
+static const char *PAGE_SHORT_EN[] = {"Clock", "Alarms", "Weather", "Forecast", "Crypto", "FX", "Photos",
                                       "Countdown", "PC", "Timer", "Wi-Fi", "System", "Stocks"};
-static const char *PAGE_ICON[] = {IC_CLOCK, IC_HOURGLASS, IC_SUN, IC_UMBRELLA, IC_BITCOIN, IC_BANKNOTE, IC_IMAGE,
+static const char *PAGE_ICON[] = {IC_CLOCK, IC_ALARM, IC_SUN, IC_UMBRELLA, IC_BITCOIN, IC_BANKNOTE, IC_IMAGE,
                                   IC_GIFT, IC_MONITOR, IC_TIMER, IC_RADIO, IC_INFO, IC_TRENDUP};
-static const uint32_t PAGE_COL[][2] = {{0x38BDF8, 0x6366F1}, {0x818CF8, 0x4F46E5}, {0xFBBF24, 0xF97316}, {0x22D3EE, 0x3B82F6},
+static const uint32_t PAGE_COL[][2] = {{0x38BDF8, 0x6366F1}, {0xF472B6, 0x8B5CF6}, {0xFBBF24, 0xF97316}, {0x22D3EE, 0x3B82F6},
                                        {0xF7931A, 0xEAB308}, {0x34D399, 0x059669}, {0xF472B6, 0xDB2777}, {0xF87171, 0xE11D48},
                                        {0x60A5FA, 0x2563EB}, {0xFB923C, 0xEA580C}, {0x2DD4BF, 0x0D9488}, {0x94A3B8, 0x475569},
                                        {0x10B981, 0x0EA5E9}};
 // kolejność stron na ekranie (indeksy stron są stałe ze względu na zgodność ustawień)
-static const uint8_t ORDER[P_COUNT] = {P_CLOCK, P_ANALOG,    P_WEATHER, P_FORECAST, P_CRYPTO,   P_STOCKS, P_FX,
+static const uint8_t ORDER[P_COUNT] = {P_CLOCK, P_ALARMS,    P_WEATHER, P_FORECAST, P_CRYPTO,   P_STOCKS, P_FX,
                                        P_PHOTO, P_COUNTDOWN, P_PCMON,   P_TIMER,    P_WIFISCAN, P_SYSTEM};
 static int orderPos(int p) {
   for (int i = 0; i < P_COUNT; i++)
@@ -334,7 +334,7 @@ static void drawClock() {
     text(I16, IC_RADIO, rx, 33, TH.accent, AL_R);
     rx -= 22;
   }
-  if (cfg.alarmOn) {
+  if (anyAlarmOn()) {
     text(I16, IC_ALARM, rx, 33, TH.text3, AL_R);
     rx -= 22;
   }
@@ -1522,6 +1522,8 @@ static const char *const L_C7_PL[] = {"24 godziny", "7 dni"};
 static const char *const L_C7_EN[] = {"24 hours", "7 days"};
 static const char *const L_SND_PL[] = {"proste", "syntezator"};
 static const char *const L_SND_EN[] = {"simple", "synthesizer"};
+static const char *const L_FACE_PL[] = {"cyfrowy", "tarcza"};
+static const char *const L_FACE_EN[] = {"digital", "analog"};
 static const int V_SR[] = {0, 1, 2};
 static const char *const L_SR_PL[] = {"1 dzień", "5 dni", "1 miesiąc"};
 static const char *const L_SR_EN[] = {"1 day", "5 days", "1 month"};
@@ -1579,9 +1581,6 @@ static int rowsGeneral(int p, SRow *r) {
     r[n++] = {"Dźwięk dotyku", "Touch sound", [] { return (int)cfg.touchBeep; }, [](int v) { cfg.touchBeep = v; }, nullptr, nullptr, nullptr, 0, nullptr};
     r[n++] = {"Sygnał co godzinę", "Hourly chime", [] { return (int)cfg.chime; }, [](int v) { cfg.chime = v; }, nullptr, nullptr, nullptr, 0,
               [] { if (cfg.chime) playMelody(MEL_CHIME, MEL_CHIME_N); }};
-    r[n++] = {"Budzik", "Alarm", [] { return (int)cfg.alarmOn; }, [](int v) { cfg.alarmOn = v; }, nullptr, nullptr, nullptr, 0, nullptr};
-    r[n++] = mkTime("Godzina budzika", "Alarm time", [] { return (int)cfg.alarmTime; }, [](int v) { cfg.alarmTime = v; }, 5);
-    r[n++] = {"Dni budzika", "Alarm days", [] { return (int)cfg.alarmDays; }, [](int v) { cfg.alarmDays = v; }, V_DAYS, L_DAYS_PL, L_DAYS_EN, 3, nullptr};
   }
   return n;
 }
@@ -1597,6 +1596,7 @@ static int rowsFor(int p, SRow *r) {
             nullptr, nullptr, nullptr, 0, nullptr};
   switch (p) {
     case P_CLOCK:
+      r[n++] = {"Wygląd", "Style", [] { return (int)cfg.clockFace; }, [](int v) { cfg.clockFace = v; }, V_C7, L_FACE_PL, L_FACE_EN, 2, nullptr};
       r[n++] = {"Format 24-godzinny", "24-hour clock", [] { return (int)cfg.h24; }, [](int v) { cfg.h24 = v; }, nullptr, nullptr, nullptr, 0, nullptr};
       r[n++] = {"Pasek sekund", "Seconds bar", [] { return (int)cfg.showSeconds; }, [](int v) { cfg.showSeconds = v; }, nullptr, nullptr, nullptr, 0, nullptr};
       r[n++] = {"Informacje o pogodzie", "Weather details", [] { return (int)cfg.clockInfo; }, [](int v) { cfg.clockInfo = v; }, V_CI, L_CI_PL, L_CI_EN, 4, nullptr};
@@ -1714,6 +1714,17 @@ static void drawPageSettings() {
     }
     UI::pill(88, SB_Y, 144, SB_H, TH.accent, 255);
     text(F13B, tr("Gotowe", "Done"), 160, SB_Y + 21, TH.bg0, AL_C);
+  } else if (pages > 1) {  // więcej wierszy: strzałki po bokach
+    UI::pill(10, SB_Y, 44, SB_H, TH.stroke, setSub > 0 ? 40 : 15);
+    line(35, SB_Y + 10, 28, SB_Y + 16, 2, setSub > 0 ? TH.text : TH.text3);
+    line(28, SB_Y + 16, 35, SB_Y + 22, 2, setSub > 0 ? TH.text : TH.text3);
+    UI::pill(60, SB_Y, 98, SB_H, TH.accent, 255);
+    text(F13B, tr("Otwórz", "Open"), 109, SB_Y + 21, TH.bg0, AL_C);
+    UI::pill(164, SB_Y, 98, SB_H, TH.stroke, 40);
+    text(F13B, tr("Gotowe", "Done"), 213, SB_Y + 21, TH.text, AL_C);
+    UI::pill(268, SB_Y, 42, SB_H, TH.stroke, setSub < pages - 1 ? 40 : 15);
+    line(285, SB_Y + 10, 292, SB_Y + 16, 2, setSub < pages - 1 ? TH.text : TH.text3);
+    line(292, SB_Y + 16, 285, SB_Y + 22, 2, setSub < pages - 1 ? TH.text : TH.text3);
   } else {
     UI::pill(10, SB_Y, 146, SB_H, TH.accent, 255);
     iconC(I16, IC_PLAY, 30, SB_Y + SB_H / 2, TH.bg0);
@@ -1744,6 +1755,19 @@ static void settingsTap(int x, int y) {
       else if (x > 236) settingsSwipe(1);
       else setPage = -1, transDir = 2;
       return;
+    }
+    {
+      SRow rr[10];
+      if (rowsFor(setPage, rr) > SR_PER) {
+        if (x < 57) {
+          settingsSwipe(-1);
+          return;
+        }
+        if (x > 265) {
+          settingsSwipe(1);
+          return;
+        }
+      }
     }
     if (x < 160) {  // otwórz ekran
       int p = setPage;
@@ -1856,6 +1880,285 @@ static void drawNotification() {
   text(F11, tr("dotknij, aby zamknąć", "tap to dismiss"), 160, 228, TH.text3, AL_C);
 }
 
+// ======================================================================
+//  Alarmy (do 5): codziennie, w wybrane dni tygodnia albo jednorazowo
+// ======================================================================
+static int alarmEdit = -1;  // edytowany alarm (-1 = lista)
+static String ringLabel;
+static const char *const DSH_PL[] = {"Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"};
+static const char *const DSH_EN[] = {"Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"};
+
+bool anyAlarmOn() {
+  for (int i = 0; i < cfg.alarmCount; i++)
+    if (cfg.alarms[i].on) return true;
+  return false;
+}
+
+static uint32_t ymdOf(const struct tm &t) { return (t.tm_year + 1900) * 10000 + (t.tm_mon + 1) * 100 + t.tm_mday; }
+
+// minuty do najbliższego dzwonienia (-1 = nigdy); *dd = za ile dni
+static int alarmDelta(const AlarmCfg &a, int *ddOut = nullptr) {
+  if (!a.on || !timeValid()) return -1;
+  struct tm now = nowTm();
+  int nm = now.tm_hour * 60 + now.tm_min;
+  int dd = -1;
+  if (a.mode == AM_ONCE) {
+    if (!a.date) dd = a.t > nm ? 0 : 1;
+    else {
+      struct tm x = {}, n0 = now;
+      x.tm_year = a.date / 10000 - 1900, x.tm_mon = a.date / 100 % 100 - 1, x.tm_mday = a.date % 100, x.tm_hour = 12, x.tm_isdst = -1;
+      n0.tm_hour = 12, n0.tm_min = n0.tm_sec = 0, n0.tm_isdst = -1;
+      long diff = lround(difftime(mktime(&x), mktime(&n0)) / 86400.0);
+      if (diff < 0 || (diff == 0 && a.t <= nm)) return -1;
+      dd = diff;
+    }
+  } else {
+    for (int k = 0; k < 8 && dd < 0; k++) {
+      if (k == 0 && a.t <= nm) continue;
+      int wd = (now.tm_wday + 6 + k) % 7;
+      if (a.mode == AM_DAILY || ((a.days >> wd) & 1)) dd = k;
+    }
+    if (dd < 0) return -1;
+  }
+  if (ddOut) *ddOut = dd;
+  return dd * 1440 + a.t - nm;
+}
+
+static bool checkAlarms(const struct tm &t, int m) {
+  int wd = (t.tm_wday + 6) % 7;
+  for (int i = 0; i < cfg.alarmCount; i++) {
+    AlarmCfg &a = cfg.alarms[i];
+    if (!a.on || a.t != m) continue;
+    bool ok = a.mode == AM_DAILY || (a.mode == AM_DAYS && ((a.days >> wd) & 1)) || (a.mode == AM_ONCE && (!a.date || a.date == ymdOf(t)));
+    if (!ok) continue;
+    ringLabel = a.label;
+    if (a.mode == AM_ONCE) a.on = false, configSave();  // jednorazowy – po zadzwonieniu wyłącza się
+    startAlarm();
+    return true;
+  }
+  return false;
+}
+
+static void alarmDesc(const AlarmCfg &a, char *b, size_t n) {
+  if (a.mode == AM_DAILY || (a.mode == AM_DAYS && a.days == 0x7F)) snprintf(b, n, "%s", tr("Codziennie", "Every day"));
+  else if (a.mode == AM_DAYS && a.days == 0x1F) snprintf(b, n, "%s", tr("Pon. – pt.", "Mon – Fri"));
+  else if (a.mode == AM_DAYS && a.days == 0x60) snprintf(b, n, "%s", tr("Weekend", "Weekend"));
+  else if (a.mode == AM_DAYS) {
+    b[0] = 0;
+    for (int k = 0; k < 7; k++)
+      if ((a.days >> k) & 1) {
+        strncat(b, cfg.lang == 1 ? DSH_EN[k] : DSH_PL[k], n - strlen(b) - 1);
+        strncat(b, " ", n - strlen(b) - 1);
+      }
+  } else {
+    int dd = -1;
+    if (a.on) alarmDelta(a, &dd);
+    if (a.date && (dd < 0 || dd > 1)) snprintf(b, n, "%s · %02d.%02d", tr("Jednorazowo", "Once"), (int)(a.date % 100), (int)(a.date / 100 % 100));
+    else snprintf(b, n, "%s · %s", tr("Jednorazowo", "Once"), dd == 0 ? tr("dziś", "today") : dd == 1 ? tr("jutro", "tomorrow") : tr("wyłączony", "off"));
+  }
+  if (a.label.length()) {
+    strncat(b, " · ", n - strlen(b) - 1);
+    strncat(b, a.label.c_str(), n - strlen(b) - 1);
+  }
+}
+
+static void fmtTime(int t, char *b) {
+  int h = t / 60;
+  if (!cfg.h24) h = h % 12 ? h % 12 : 12;
+  sprintf(b, "%02d:%02d", h, t % 60);
+}
+
+static const int AL_Y0 = 58, AL_STEP = 35, AL_H = 31;
+
+static void drawAlarms() {
+  UI::status(IC_ALARM, tr("Alarmy", "Alarms"));
+  // najbliższy alarm
+  int best = -1, bi = -1, bdd = 0;
+  for (int i = 0; i < cfg.alarmCount; i++) {
+    int dd, d = alarmDelta(cfg.alarms[i], &dd);
+    if (d >= 0 && (best < 0 || d < best)) best = d, bi = i, bdd = dd;
+  }
+  char b[64];
+  if (bi >= 0) {
+    char tm[8];
+    fmtTime(cfg.alarms[bi].t, tm);
+    const char *day = bdd == 0 ? tr("dziś", "today") : bdd == 1 ? tr("jutro", "tomorrow") : nullptr;
+    char when[24];
+    if (day) snprintf(when, sizeof when, "%s %s", day, tm);
+    else {
+      struct tm n = nowTm();
+      snprintf(when, sizeof when, "%s %s", cfg.lang == 1 ? DSH_EN[(n.tm_wday + 6 + bdd) % 7] : DSH_PL[(n.tm_wday + 6 + bdd) % 7], tm);
+    }
+    if (best < 60) snprintf(b, sizeof b, "%s %s · %s %d min", tr("Następny:", "Next:"), when, tr("za", "in"), best);
+    else snprintf(b, sizeof b, "%s %s · %s %d h %d min", tr("Następny:", "Next:"), when, tr("za", "in"), best / 60, best % 60);
+    text(I16, IC_BELL, 14, 49, TH.accent);
+    text(F13, b, 34, 47, TH.text2);
+  } else text(F13, tr("Brak włączonych alarmów", "No alarms on"), 14, 47, TH.text3);
+  for (int i = 0; i < cfg.alarmCount; i++) {
+    const AlarmCfg &a = cfg.alarms[i];
+    int y = AL_Y0 + i * AL_STEP;
+    UI::card(10, y, 300, AL_H, 10);
+    char t[8];
+    fmtTime(a.t, t);
+    text(F20, t, 22, y + 23, a.on ? TH.text : TH.text3);
+    char d[48];
+    alarmDesc(a, d, sizeof d);
+    String ds = d;
+    while (ds.length() > 3 && textW(F11, ds.c_str()) > 162) ds.remove(ds.length() - 1);
+    text(F11, ds.c_str(), 86, y + 20, a.on ? TH.text2 : TH.text3);
+    UI::pill(256, y + 6, 42, 20, a.on ? TH.accent : TH.stroke, a.on ? 255 : 45);
+    circle(a.on ? 288 : 266, y + 16, 7.5f, hex(0xFFFFFF));
+  }
+  if (cfg.alarmCount < MAX_ALARMS) {
+    int y = AL_Y0 + cfg.alarmCount * AL_STEP;
+    rrectStroke(10, y, 300, AL_H, 10, TH.accent, 140);
+    iconC(I16, IC_PLUS, 118, y + AL_H / 2, TH.accent);
+    text(F13B, tr("Dodaj alarm", "Add alarm"), 132, y + 20, TH.accent);
+    if (!cfg.alarmCount)
+      UI::wrap(F13, tr("Możesz ustawić do 5 alarmów: codziennie, w wybrane dni tygodnia albo jednorazowo.",
+                       "Set up to 5 alarms: every day, on chosen weekdays or just once."),
+               24, y + 58, 272, 18, TH.text3, 3);
+  }
+}
+
+static bool alarmsTap(int x, int y) {
+  if (y < AL_Y0 - 4) return false;
+  int i = (y - AL_Y0) / AL_STEP;
+  if (i < 0 || y - AL_Y0 - i * AL_STEP > AL_H + 2) return true;
+  if (i < cfg.alarmCount) {
+    AlarmCfg &a = cfg.alarms[i];
+    if (x >= 236) {  // przełącznik
+      a.on = !a.on;
+      if (a.on && a.mode == AM_ONCE && alarmDelta(a) < 0) a.date = 0;  // minęła data – najbliższe wystąpienie
+      configSave();
+    } else {
+      alarmEdit = i;
+      transDir = 2;
+    }
+    return true;
+  }
+  if (i == cfg.alarmCount && cfg.alarmCount < MAX_ALARMS) {  // nowy alarm
+    AlarmCfg &a = cfg.alarms[cfg.alarmCount];
+    a = AlarmCfg();
+    if (timeValid()) {
+      struct tm n = nowTm();
+      a.t = ((n.tm_hour * 60 + n.tm_min) / 30 * 30 + 60) % 1440;  // pełne pół godziny za ok. godzinę
+    }
+    alarmEdit = cfg.alarmCount++;
+    configSave();
+    transDir = 2;
+  }
+  return true;
+}
+
+// ----- edytor alarmu -----
+static const int AE_HX = 104, AE_MX = 216, AE_PY = 42, AE_NY = 118, AE_MY = 128, AE_SY = 160, AE_CY = 198;
+
+static void drawAlarmEdit() {
+  UI::bg();
+  AlarmCfg &a = cfg.alarms[alarmEdit];
+  char b[24];
+  snprintf(b, sizeof b, "%s %d", tr("Alarm", "Alarm"), alarmEdit + 1);
+  text(I16, IC_ALARM, 13, 24, TH.accent);
+  text(F16, b, 36, 24, TH.text);
+  UI::pill(150, 6, 74, 26, TH.bad, 50);
+  text(F13B, tr("Usuń", "Delete"), 187, 24, TH.bad, AL_C);
+  UI::pill(230, 6, 80, 26, TH.accent, 255);
+  text(F13B, tr("Gotowe", "Done"), 270, 24, TH.bg0, AL_C);
+  // godzina i minuty
+  for (int k = 0; k < 2; k++) {
+    int cx = k ? AE_MX : AE_HX;
+    UI::pill(cx - 28, AE_PY, 56, 26, TH.stroke, 45);
+    iconC(I16, IC_PLUS, cx, AE_PY + 13, TH.text);
+    UI::pill(cx - 28, AE_MY, 56, 26, TH.stroke, 45);
+    iconC(I16, IC_MINUS, cx, AE_MY + 13, TH.text);
+    snprintf(b, sizeof b, "%02d", k ? a.t % 60 : a.t / 60);
+    text(N48, b, cx, AE_NY, TH.text, AL_C);
+  }
+  text(N48, ":", 160, AE_NY - 4, TH.text3, AL_C);
+  // tryb
+  static const char *const MPL[] = {"Codziennie", "Wybrane dni", "Jednorazowo"}, *const MEN[] = {"Every day", "Some days", "Once"};
+  UI::card(10, AE_SY, 300, 30, 15);
+  for (int k = 0; k < 3; k++) {
+    bool sel = a.mode == k;
+    if (sel) UI::pill(12 + k * 99, AE_SY + 2, 98, 26, TH.accent, 255);
+    text(F13B, cfg.lang == 1 ? MEN[k] : MPL[k], 61 + k * 99, AE_SY + 20, sel ? TH.bg0 : TH.text2, AL_C);
+  }
+  // dni / opis
+  if (a.mode == AM_DAYS) {
+    for (int k = 0; k < 7; k++) {
+      bool on = (a.days >> k) & 1;
+      int x = 10 + k * 43;
+      UI::pill(x, AE_CY, 39, 30, on ? TH.accent : TH.stroke, on ? 255 : 40);
+      text(F13B, cfg.lang == 1 ? DSH_EN[k] : DSH_PL[k], x + 19, AE_CY + 20, on ? TH.bg0 : TH.text2, AL_C);
+    }
+  } else {
+    char t[8], d[64];
+    fmtTime(a.t, t);
+    if (a.mode == AM_DAILY) snprintf(d, sizeof d, "%s %s", tr("Dzwoni codziennie o", "Rings every day at"), t);
+    else {
+      AlarmCfg c = a;
+      c.on = true;
+      int dd = -1;
+      alarmDelta(c, &dd);
+      if (a.date && (dd < 0 || dd > 1)) snprintf(d, sizeof d, "%s %02d.%02d %s %s", tr("Zadzwoni raz:", "Rings once:"), (int)(a.date % 100), (int)(a.date / 100 % 100), tr("o", "at"), t);
+      else snprintf(d, sizeof d, "%s %s %s %s", tr("Zadzwoni raz:", "Rings once:"), dd == 1 ? tr("jutro", "tomorrow") : tr("dziś", "today"), tr("o", "at"), t);
+    }
+    text(F13, d, 160, AE_CY + 14, TH.text2, AL_C);
+    if (a.mode == AM_ONCE) text(F11, tr("po zadzwonieniu wyłączy się sam", "it turns itself off after ringing"), 160, AE_CY + 32, TH.text3, AL_C);
+  }
+}
+
+static void alarmEditClose() {
+  alarmEdit = -1;
+  configSave();
+  transDir = 2;
+}
+
+static void alarmEditTap(int x, int y) {
+  AlarmCfg &a = cfg.alarms[alarmEdit];
+  if (y < 36) {
+    if (x >= 226) alarmEditClose();
+    else if (x >= 146) {  // usuń
+      for (int i = alarmEdit; i < cfg.alarmCount - 1; i++) cfg.alarms[i] = cfg.alarms[i + 1];
+      cfg.alarmCount--;
+      alarmEditClose();
+    }
+    return;
+  }
+  int h = a.t / 60, m = a.t % 60;
+  bool timeTap = false;
+  if (y >= AE_PY - 4 && y <= AE_PY + 30) {
+    if (x < 160) h = (h + 1) % 24;
+    else m = (m / 5 * 5 + 5) % 60;
+    timeTap = true;
+  } else if (y >= AE_MY - 4 && y <= AE_MY + 30) {
+    if (x < 160) h = (h + 23) % 24;
+    else m = ((m + 4) / 5 * 5 + 55) % 60;
+    timeTap = true;
+  } else if (y >= AE_SY - 4 && y <= AE_SY + 34) {
+    int k = constrain((x - 12) / 99, 0, 2);
+    if (k != a.mode) {
+      a.mode = k;
+      if (k == AM_ONCE) a.date = 0;
+      if (!a.days) a.days = 0x1F;
+    }
+    a.on = true;
+  } else if (a.mode == AM_DAYS && y >= AE_CY - 4) {
+    int k = constrain((x - 10) / 43, 0, 6);
+    uint8_t nd = a.days ^ (1 << k);
+    if (nd) a.days = nd;
+    else soundError();  // co najmniej jeden dzień
+    a.on = true;
+  }
+  if (timeTap) {
+    a.t = h * 60 + m;
+    a.on = true;
+    if (a.mode == AM_ONCE) a.date = 0;
+  }
+  lastInteraction = millis();
+}
+
 void startAlarm() {
   alarmOn = true;
   alarmStarted = millis();
@@ -1888,8 +2191,9 @@ static void drawAlarm() {
     snprintf(b, sizeof(b), "%02d:%02d", t.tm_hour, t.tm_min);
     textV(N104, b, 160, 158, hex(0xFFFFFF), TH.accent2, AL_C);
   }
-  UI::pill(70, 192, 180, 34, TH.accent2, 60);
-  text(F16, tr("Dotknij, aby wyłączyć", "Tap to stop"), 160, 215, TH.text, AL_C);
+  if (ringLabel.length()) text(F16, ringLabel.c_str(), 160, 184, TH.text2, AL_C);
+  UI::pill(70, 194, 180, 34, TH.accent2, 60);
+  text(F16, tr("Dotknij, aby wyłączyć", "Tap to stop"), 160, 217, TH.text, AL_C);
 }
 
 void pcDataUpdated() {
@@ -1949,7 +2253,7 @@ static int currentView() {
   if (launcherOpen) return setPage >= 0 ? 200 + setPage * 4 + setSub : 102;
   if (showApInfo) return 103;
   if (notifOn) return 104;
-  return curPage * 1000 + (curPage == P_CRYPTO || curPage == P_FX || curPage == P_STOCKS ? tickIdx : 0) + (curPage == P_PHOTO ? photoIdx * 37 : 0);
+  return curPage * 1000 + (curPage == P_ALARMS ? 500 + alarmEdit : 0) + (curPage == P_CRYPTO || curPage == P_FX || curPage == P_STOCKS ? tickIdx : 0) + (curPage == P_PHOTO ? photoIdx * 37 : 0);
 }
 
 static void render() {
@@ -1967,10 +2271,11 @@ static void render() {
   else if (showApInfo) drawApInfo();
   else if (notifOn) drawNotification();
   else {
-    if (curPage != P_PHOTO && curPage != P_ANALOG) UI::bg();
+    bool analog = curPage == P_CLOCK && cfg.clockFace == 1;
+    if (curPage != P_PHOTO && !analog && !(curPage == P_ALARMS && alarmEdit >= 0)) UI::bg();
     switch (curPage) {
-      case P_CLOCK: drawClock(); break;
-      case P_ANALOG: drawAnalog(); break;
+      case P_CLOCK: analog ? drawAnalog() : drawClock(); break;
+      case P_ALARMS: alarmEdit >= 0 ? drawAlarmEdit() : drawAlarms(); break;
       case P_WEATHER: drawWeather(); break;
       case P_FORECAST: drawForecast(); break;
       case P_CRYPTO: drawCrypto(); break;
@@ -1984,7 +2289,7 @@ static void render() {
       case P_SYSTEM: drawSystem(); break;
     }
     // kropki stron tylko na zegarach (pozostałe strony wypełniają cały ekran)
-    if (curPage == P_CLOCK || curPage == P_ANALOG) {
+    if (curPage == P_CLOCK) {
       int n = 0, cur = 0;
       for (int k = 0; k < P_COUNT; k++)
         if (pageEnabled(ORDER[k])) {
@@ -2069,6 +2374,10 @@ static void handleTouch() {
     transDir = 2;
     return;
   }
+  if (curPage == P_ALARMS && alarmEdit >= 0) {
+    if (e.type == TE_TAP) alarmEditTap(e.x, e.y);
+    return;
+  }
   if (e.type == TE_LONG) {
     launcherOpen = true;
     setPage = -1;
@@ -2087,6 +2396,7 @@ static void handleTouch() {
   }
   if (e.type != TE_TAP) return;
   if (curPage == P_TIMER && timerTap(e.x, e.y)) return;
+  if (curPage == P_ALARMS && alarmsTap(e.x, e.y)) return;
   if (curPage == P_SYSTEM && (in(e.x, e.y, 10, 108, 200, 26) || in(e.x, e.y, 156, 32, 54, 34))) {  // hotspot: link lub przycisk
     showApInfo = true;
     transDir = 2;
@@ -2133,8 +2443,8 @@ static void timeEvents() {
   bool first = lastMin < 0;
   lastMin = m;
   if (first) return;
-  if (cfg.alarmOn && m == cfg.alarmTime && ((cfg.alarmDays >> ((t.tm_wday + 6) % 7)) & 1)) startAlarm();
-  else if (cfg.chime && t.tm_min == 0 && !isNight()) playMelody(MEL_CHIME, MEL_CHIME_N);
+  if (checkAlarms(t, m)) {
+  } else if (cfg.chime && t.tm_min == 0 && !isNight()) playMelody(MEL_CHIME, MEL_CHIME_N);
 }
 
 void themeChanged() {
@@ -2172,12 +2482,13 @@ void pagesLoop() {
   }
 
   if (!launcherOpen) setPage = -1;
+  if (alarmEdit >= 0 && (curPage != P_ALARMS || millis() - lastInteraction > 60000)) alarmEditClose();
   if (!launcherOpen && !pageEnabled(curPage)) nextPage(1);
   uint8_t br = cfg.brightness;
   if (isNight() && !alarmOn && !notifOn && millis() - lastInteraction > 20000) br = cfg.nightBrightness;
   setBacklight(br);
 
-  bool busy = launcherOpen || showApInfo || notifOn || alarmOn || apMode || (curPage == P_TIMER && tmRunning);
+  bool busy = alarmEdit >= 0 || launcherOpen || showApInfo || notifOn || alarmOn || apMode || (curPage == P_TIMER && tmRunning);
   uint32_t pageMs = cfg.pageInterval * 1000UL;
   bool ticker = curPage == P_CRYPTO || curPage == P_FX || curPage == P_STOCKS;
   bool carousel = groupCount() > 1 && inGroup(curPage);
@@ -2198,7 +2509,7 @@ void pagesLoop() {
   // częstotliwość odświeżania: animowane elementy częściej, reszta co sekundę
   uint32_t gap = 1000;
   if (alarmOn) gap = 50;
-  else if (!overlay && curPage == P_ANALOG) gap = 100;
+  else if (!overlay && curPage == P_CLOCK && cfg.clockFace == 1) gap = 100;
   else if (!overlay && curPage == P_CLOCK && cfg.showSeconds) gap = 200;
   else if (!overlay && curPage == P_TIMER && tmRunning) gap = tmMode == 1 ? 100 : 250;
   if (isNight() && !alarmOn) gap = max(gap, (uint32_t)1000);

@@ -68,9 +68,13 @@ void configToJson(JsonDocument &d, bool withSecrets) {
   d["chime"] = cfg.chime;
   d["touchBeep"] = cfg.touchBeep;
   d["soundMode"] = cfg.soundMode;
-  d["alarmOn"] = cfg.alarmOn;
-  d["alarmTime"] = cfg.alarmTime;
-  d["alarmDays"] = cfg.alarmDays;
+  d["clockFace"] = cfg.clockFace;
+  JsonArray al = d["alarms"].to<JsonArray>();
+  for (int i = 0; i < cfg.alarmCount; i++) {
+    JsonObject a = al.add<JsonObject>();
+    const AlarmCfg &x = cfg.alarms[i];
+    a["on"] = x.on, a["t"] = x.t, a["m"] = x.mode, a["d"] = x.days, a["dt"] = x.date, a["l"] = x.label;
+  }
   d["ledMode"] = cfg.ledMode;
   d["ledBright"] = cfg.ledBright;
   d["pomoWork"] = cfg.pomoWork;
@@ -163,9 +167,35 @@ void configFromJson(JsonVariantConst d) {
   get(d, "touchBeep", cfg.touchBeep);
   get(d, "soundMode", cfg.soundMode);
   if (cfg.soundMode > 1) cfg.soundMode = 0;
-  get(d, "alarmOn", cfg.alarmOn);
-  get(d, "alarmTime", cfg.alarmTime);
-  get(d, "alarmDays", cfg.alarmDays);
+  get(d, "clockFace", cfg.clockFace);
+  if (cfg.clockFace > 1) cfg.clockFace = 0;
+  if (d["alarms"].is<JsonArrayConst>()) {
+    JsonArrayConst al = d["alarms"].as<JsonArrayConst>();
+    cfg.alarmCount = 0;
+    for (JsonObjectConst a : al) {
+      if (cfg.alarmCount >= MAX_ALARMS) break;
+      AlarmCfg &x = cfg.alarms[cfg.alarmCount++];
+      x = AlarmCfg();
+      x.on = a["on"] | true;
+      x.t = (a["t"] | 420) % 1440;
+      x.mode = a["m"] | 0;
+      if (x.mode > AM_ONCE) x.mode = AM_DAILY;
+      x.days = (a["d"] | 0x1F) & 0x7F;
+      if (!x.days) x.days = 0x1F;
+      x.date = a["dt"] | 0;
+      x.label = a["l"] | "";
+      if (x.label.length() > 24) x.label = x.label.substring(0, 24);
+    }
+  } else if (!d["alarmTime"].isNull() && cfg.alarmCount == 0) {  // budzik z wersji < 2.9
+    AlarmCfg &x = cfg.alarms[0];
+    x = AlarmCfg();
+    x.on = d["alarmOn"] | false;
+    x.t = d["alarmTime"] | 420;
+    x.days = (d["alarmDays"] | 0x1F) & 0x7F;
+    x.mode = x.days == 0x7F ? AM_DAILY : AM_DAYS;
+    if (!x.days) x.days = 0x1F;
+    cfg.alarmCount = 1;
+  }
   get(d, "ledMode", cfg.ledMode);
   get(d, "ledBright", cfg.ledBright);
   get(d, "pomoWork", cfg.pomoWork);
@@ -200,6 +230,10 @@ void configLoad() {
     return;
   }
   configFromJson(d.as<JsonVariantConst>());
+  if (d["clockFace"].isNull() && (cfg.pages & (1u << P_ALARMS)) && !(cfg.pages & (1u << P_CLOCK))) {
+    cfg.clockFace = 1;  // ktoś używał tylko zegara analogowego (wersje < 2.9)
+    cfg.pages |= 1u << P_CLOCK;
+  }
   Serial.println("[cfg] wczytano");
 }
 

@@ -6,7 +6,7 @@
 #include <ArduinoJson.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "2.8.1"
+#define FW_VERSION "2.9.0"
 #define FW_NAME "Lumen Desk"
 
 // ---------- Piny NM-CYD-C5 ----------
@@ -39,7 +39,7 @@ void applyTheme(uint8_t idx);
 // ---------- Strony ----------
 enum PageId : uint8_t {
   P_CLOCK = 0,
-  P_ANALOG,
+  P_ALARMS,  // (dawniej zegar analogowy – teraz wybór tarczy jest w ustawieniach zegara)
   P_WEATHER,
   P_FORECAST,
   P_CRYPTO,
@@ -55,6 +55,17 @@ enum PageId : uint8_t {
 };
 
 // ---------- Konfiguracja ----------
+#define MAX_ALARMS 5
+enum AlarmMode : uint8_t { AM_DAILY = 0, AM_DAYS = 1, AM_ONCE = 2 };
+struct AlarmCfg {
+  bool on = true;
+  uint16_t t = 7 * 60;      // minuty od północy
+  uint8_t mode = AM_DAILY;  // codziennie / wybrane dni / jednorazowo
+  uint8_t days = 0x1F;      // bit0 = poniedziałek ... bit6 = niedziela
+  uint32_t date = 0;        // jednorazowy: RRRRMMDD, 0 = najbliższe wystąpienie
+  String label;
+};
+
 struct Config {
   // Wi-Fi
   String ssid, pass, ssid2, pass2;
@@ -120,10 +131,10 @@ struct Config {
   bool chime = false;
   bool touchBeep = true;
   uint8_t soundMode = 0;  // 0 = proste (LEDC z wygasaniem), 1 = syntezator (SDM)
-  // Budzik
-  bool alarmOn = false;
-  uint16_t alarmTime = 7 * 60;
-  uint8_t alarmDays = 0x1F;  // bit0 = poniedziałek ... bit6 = niedziela
+  // Alarmy (do 5)
+  AlarmCfg alarms[MAX_ALARMS];
+  uint8_t alarmCount = 0;
+  uint8_t clockFace = 0;  // 0 = cyfrowy, 1 = tarcza
   // LED RGB
   uint8_t ledMode = 1;  // 0 wył., 1 tylko powiadomienia, 2 kolor wg temperatury, 3 tęcza
   uint8_t ledBright = 40;
@@ -325,6 +336,7 @@ void photosChanged();
 bool alarmRinging();
 void pcDataUpdated();
 void themeChanged();
+bool anyAlarmOn();
 void bootIntro();
 void drawSplash(const char *line1, const char *line2, int progress);
 bool isNight();

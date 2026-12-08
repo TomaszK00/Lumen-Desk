@@ -27,7 +27,7 @@ curl "http://lumendesk.local/api/notify?title=Door&text=Someone%20is%20at%20the%
 | Index | Page | Index | Page |
 |---|---|---|---|
 | 0 | Clock | 6 | Photo album |
-| 1 | Analog clock | 7 | Countdown |
+| 1 | Alarms | 7 | Countdown |
 | 2 | Weather | 8 | PC monitor |
 | 3 | Forecast | 9 | Timer / Pomodoro |
 | 4 | Crypto | 10 | Wi-Fi scanner |

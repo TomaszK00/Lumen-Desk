@@ -18,7 +18,8 @@
 - **Dopracowany wygląd**: wygładzane czcionki (Inter, z polskimi znakami), wektorowe kształty, gradienty i poświaty, wszystko rysowane na ESP32-C5 w buforze ramki w PSRAM.
 - **Płynne animacje**: przesuwanie stron, przenikanie, animowane intro przy starcie, płynna wskazówka sekundowa i pulsujący budzik.
 - **13 ekranów**:
-  - zegar cyfrowy i tarcza analogowa,
+  - zegar cyfrowy albo tarcza analogowa (wybór w ustawieniach zegara),
+  - do 5 alarmów: codziennie, w wybrane dni tygodnia albo jednorazowo,
   - pogoda z jakością powietrza oraz prognoza na 24 h i 5 dni,
   - kryptowaluty, **spółki giełdowe** (USA, GPW, Londyn, indeksy) i kursy walut z wykresami,
   - monitor PC,
@@ -65,7 +66,7 @@ Kolejne wersje wgrasz bez kabla: w panelu WWW wejdź w **Narzędzia → Aktualiz
 | Przesunięcie w lewo/prawo lub dotknięcie krawędzi | następna/poprzednia strona |
 | Przytrzymanie (~1 s) | menu: strony, jasność, auto-przełączanie, hotspot |
 | W menu: dotknięcie / przytrzymanie ikony | włączenie/wyłączenie ekranu / jego ustawienia |
-| W menu: kafelki Ekran / Dźwięk | jasność, motyw, tryb nocny, głośność, dźwięki, budzik |
+| W menu: kafelki Ekran / Dźwięk | jasność, motyw, tryb nocny, głośność, dźwięki |
 | Dotknięcie środka | akcja strony (następna pozycja, zdjęcie, odświeżenie) |
 | **BOOT** krótko / długo | następna strona / menu |
 | **BOOT** przy włączaniu | kalibracja dotyku |

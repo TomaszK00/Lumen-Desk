@@ -25,14 +25,14 @@
 
 - **Polished UI**: anti-aliased typography (Inter), smooth vector shapes, gradients and soft glows, all rendered on the ESP32-C5 into a PSRAM frame buffer.
 - **Fluid animations**: page slides, cross-fades, an animated boot intro, a sweeping second hand and a pulsing alarm.
-- **13 screens**: a clock, an analog dial, current weather with air quality, a 24 h and 5-day forecast, crypto, **stock** and currency tickers with charts, a PC monitor, a countdown, a timer / stopwatch / Pomodoro, a Wi-Fi scanner, system info and a photo slideshow.
+- **13 screens**: a clock (digital or analog dial), up to 5 alarms, current weather with air quality, a 24 h and 5-day forecast, crypto, **stock** and currency tickers with charts, a PC monitor, a countdown, a timer / stopwatch / Pomodoro, a Wi-Fi scanner, system info and a photo slideshow.
 - **Carousel**: link screens such as crypto, stocks and currencies so they cycle together in a loop.
 - **Configurable clock**: choose which weather details the clock shows: feels-like, humidity, wind, pressure, AQI, UV, sunrise/sunset, chance of rain.
 - **No API keys needed**: weather and air quality from [Open-Meteo](https://open-meteo.com), crypto prices from [CoinGecko](https://www.coingecko.com), stock quotes from Yahoo Finance (US, Warsaw, London and indices), exchange rates from the ECB via [Frankfurter](https://frankfurter.dev).
 - **Dual-band Wi-Fi 6**: the board joins 2.4 GHz or 5 GHz networks. A built-in **service hotspot** keeps the web panel reachable on office and hotel networks that isolate devices from each other.
 - **Web panel** in English and Polish: settings, a live screen preview, photo upload (resized in the browser), OTA updates, screenshots and settings backup/restore.
 - **Automation-friendly**: a REST API for notifications and page control (works with Home Assistant), plus a PC monitor script.
-- **Extras**: an alarm clock, an hourly chime, night mode, 6 colour themes, RGB LED effects and touch or swipe navigation.
+- **Extras**: up to 5 alarms (every day, chosen weekdays or one-time), an hourly chime, night mode, 6 colour themes, RGB LED effects and touch or swipe navigation.
 
 ## ðŸ“¸ Screens
 
@@ -99,7 +99,7 @@ Later updates can be installed over the air: open the web panel, go to **Tools â
 | Swipe left / right, or tap the screen edges | Next / previous page |
 | Press and hold (~1 s) | Menu: pages, brightness, auto-rotate, hotspot |
 | In the menu: tap / hold an icon | Turn that screen on or off / open its settings |
-| In the menu: Display / Sound tiles | Brightness, theme, night mode, volume, sounds, alarm |
+| In the menu: Display / Sound tiles | Brightness, theme, night mode, volume, sounds |
 | Tap the centre | Page action: next ticker or photo, refresh, rescan |
 | Press and hold the Wi-Fi card on *System* | Service hotspot details and on/off |
 | **BOOT** short / long press | Next page / menu |
