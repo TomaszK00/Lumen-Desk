@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>Piękny, otwartoźródłowy wyświetlacz biurkowy dla płytki ESP32-C5 z ekranem dotykowym 2,8".</b><br>
-  Zegar · Pogoda · Prognoza · Kryptowaluty · Kursy walut · Monitor PC · Minutnik · Album zdjęć
+  Zegar · Pogoda · Prognoza · Kryptowaluty · Spółki · Kursy walut · Monitor PC · Minutnik · Album zdjęć
 </p>
 
 <p align="center"><a href="README.md">English version</a></p>
@@ -17,15 +17,17 @@
 
 - **Dopracowany wygląd**: wygładzane czcionki (Inter, z polskimi znakami), wektorowe kształty, gradienty i poświaty, wszystko rysowane na ESP32-C5 w buforze ramki w PSRAM.
 - **Płynne animacje**: przesuwanie stron, przenikanie, animowane intro przy starcie, płynna wskazówka sekundowa i pulsujący budzik.
-- **12 ekranów**:
+- **13 ekranów**:
   - zegar cyfrowy i tarcza analogowa,
   - pogoda z jakością powietrza oraz prognoza na 24 h i 5 dni,
-  - kryptowaluty i kursy walut z wykresami,
+  - kryptowaluty, **spółki giełdowe** (USA, GPW, Londyn, indeksy) i kursy walut z wykresami,
   - monitor PC,
   - odliczanie,
   - minutnik, stoper i Pomodoro,
   - skaner Wi-Fi, informacje o systemie i album zdjęć.
-- **Bez kluczy API**: pogoda z Open-Meteo, kryptowaluty z CoinGecko, kursy walut z EBC (przez Frankfurter).
+- **Karuzela**: powiąż ekrany (np. krypto, spółki i waluty), a będą się przewijać razem w kółko.
+- **Zegar z wyborem informacji o pogodzie**: odczuwalna, wilgotność, wiatr, ciśnienie, AQI, UV, wschód/zachód, szansa opadów.
+- **Bez kluczy API**: pogoda z Open-Meteo, kryptowaluty z CoinGecko, spółki z Yahoo Finance, kursy walut z EBC (przez Frankfurter).
 - **Dwupasmowe Wi-Fi 6** (2.4 i 5 GHz). Wbudowany **hotspot serwisowy** pozwala dostać się do panelu w sieciach firmowych i hotelowych, które izolują urządzenia od siebie.
 - **Panel WWW** po polsku i angielsku: ustawienia, podgląd ekranu na żywo, wgrywanie zdjęć, aktualizacja OTA.
 - **API REST** do powiadomień i sterowania (np. z Home Assistant) oraz skrypt monitora PC.
@@ -68,7 +70,7 @@ Kolejne wersje wgrasz bez kabla: w panelu WWW wejdź w **Narzędzia → Aktualiz
 
 ## 🏢 Sieć firmowa lub hotelowa
 
-Jeśli panel nie otwiera się pod adresem IP, przytrzymaj palec na ekranie i w menu kliknij **Hotspot**. Połącz telefon z siecią `LumenDesk-XXXX` (hasło i kod QR są na ekranie) i otwórz `http://192.168.4.1`. Lumen Desk przez cały czas korzysta z internetu przez firmowe Wi-Fi.
+Jeśli panel nie otwiera się pod adresem IP, przytrzymaj palec na ekranie i w menu kliknij **Hotspot** (albo przytrzymaj kartę Wi-Fi na stronie *System*). Połącz telefon z siecią `LumenDesk-XXXX` (hasło i kod QR są na ekranie) i otwórz `http://192.168.4.1`. Lumen Desk przez cały czas korzysta z internetu przez firmowe Wi-Fi.
 
 ## 🔌 Home Assistant
 

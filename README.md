@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>A beautiful, open-source smart desk display for the ESP32-C5 2.8" touch board.</b><br>
-  Clock · Weather · Forecast · Crypto · Exchange rates · PC monitor · Timer · Photo album
+  Clock · Weather · Forecast · Crypto · Stocks · Exchange rates · PC monitor · Timer · Photo album
 </p>
 
 <p align="center">
@@ -25,8 +25,10 @@
 
 - **Polished UI**: anti-aliased typography (Inter), smooth vector shapes, gradients and soft glows, all rendered on the ESP32-C5 into a PSRAM frame buffer.
 - **Fluid animations**: page slides, cross-fades, an animated boot intro, a sweeping second hand and a pulsing alarm.
-- **12 screens**: a clock, an analog dial, current weather with air quality, a 24 h and 5-day forecast, crypto and currency tickers with charts, a PC monitor, a countdown, a timer / stopwatch / Pomodoro, a Wi-Fi scanner, system info and a photo slideshow.
-- **No API keys needed**: weather and air quality from [Open-Meteo](https://open-meteo.com), crypto prices from [CoinGecko](https://www.coingecko.com), exchange rates from the ECB via [Frankfurter](https://frankfurter.dev).
+- **13 screens**: a clock, an analog dial, current weather with air quality, a 24 h and 5-day forecast, crypto, **stock** and currency tickers with charts, a PC monitor, a countdown, a timer / stopwatch / Pomodoro, a Wi-Fi scanner, system info and a photo slideshow.
+- **Carousel**: link screens such as crypto, stocks and currencies so they cycle together in a loop.
+- **Configurable clock**: choose which weather details the clock shows: feels-like, humidity, wind, pressure, AQI, UV, sunrise/sunset, chance of rain.
+- **No API keys needed**: weather and air quality from [Open-Meteo](https://open-meteo.com), crypto prices from [CoinGecko](https://www.coingecko.com), stock quotes from Yahoo Finance (US, Warsaw, London and indices), exchange rates from the ECB via [Frankfurter](https://frankfurter.dev).
 - **Dual-band Wi-Fi 6**: the board joins 2.4 GHz or 5 GHz networks. A built-in **service hotspot** keeps the web panel reachable on office and hotel networks that isolate devices from each other.
 - **Web panel** in English and Polish: settings, a live screen preview, photo upload (resized in the browser), OTA updates and screenshots.
 - **Automation-friendly**: a REST API for notifications and page control (works with Home Assistant), plus a PC monitor script.
@@ -37,10 +39,11 @@
 | | | |
 |:-:|:-:|:-:|
 | <img src="docs/images/clock.png" width="260"><br>Clock | <img src="docs/images/analog.png" width="260"><br>Analog clock | <img src="docs/images/weather.png" width="260"><br>Weather |
-| <img src="docs/images/forecast.png" width="260"><br>Forecast | <img src="docs/images/crypto.png" width="260"><br>Crypto | <img src="docs/images/currencies.png" width="260"><br>Exchange rates |
+| <img src="docs/images/forecast.png" width="260"><br>Forecast | <img src="docs/images/crypto.png" width="260"><br>Crypto | <img src="docs/images/stocks.png" width="260"><br>Stocks |
+| <img src="docs/images/currencies.png" width="260"><br>Exchange rates | <img src="docs/images/stocks-list.png" width="260"><br>Ticker list mode | <img src="docs/images/clock-details.png" width="260"><br>Clock with weather details |
 | <img src="docs/images/pc-monitor.png" width="260"><br>PC monitor | <img src="docs/images/timer.png" width="260"><br>Timer / Pomodoro | <img src="docs/images/countdown.png" width="260"><br>Countdown |
 | <img src="docs/images/wifi-scanner.png" width="260"><br>Wi-Fi scanner | <img src="docs/images/system.png" width="260"><br>System | <img src="docs/images/menu.png" width="260"><br>Menu |
-| <img src="docs/images/crypto-list.png" width="260"><br>Ticker list mode | <img src="docs/images/notification.png" width="260"><br>Notification | <img src="docs/images/wifi-setup.png" width="260"><br>First-time setup |
+| <img src="docs/images/boot.png" width="260"><br>Boot screen | <img src="docs/images/notification.png" width="260"><br>Notification | <img src="docs/images/wifi-setup.png" width="260"><br>First-time setup |
 
 ## 🧩 Hardware
 
@@ -96,6 +99,7 @@ Later updates can be installed over the air: open the web panel, go to **Tools �
 | Swipe left / right, or tap the screen edges | Next / previous page |
 | Press and hold (~1 s) | Menu: pages, brightness, auto-rotate, hotspot |
 | Tap the centre | Page action: next ticker or photo, refresh, rescan |
+| Press and hold the Wi-Fi card on *System* | Service hotspot details and on/off |
 | **BOOT** short / long press | Next page / menu |
 | Hold **BOOT** while powering on | Touch calibration |
 
@@ -150,7 +154,8 @@ tools/             font generator, PC monitor script
 | Image upside down | *Rotate screen 180°* (touch rotates with it) |
 | Touch is offset | Tools → *Calibrate touch*, or hold BOOT at power-on |
 | Image noise or glitches | Set `-DTFT_SPI_HZ=20000000` in `platformio.ini` |
-| Web panel unreachable on an office network | Menu → **Hotspot**, then open `http://192.168.4.1` |
+| Web panel unreachable on an office network | Menu → **Hotspot** (or hold the Wi-Fi card on *System*), then open `http://192.168.4.1` |
+| Stocks show an error | Yahoo Finance is an unofficial source; check the symbol (e.g. `CDR.WA`) and try a longer refresh interval |
 | Crypto shows a rate-limit message | Use a longer refresh interval or add a free CoinGecko Demo API key |
 | Animations feel slow | Settings → Display → turn off *Page transition animations* |
 

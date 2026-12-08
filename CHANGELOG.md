@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.0
+- New **Stocks** screen (Yahoo Finance, no key): US stocks, Warsaw (.WA), London (.L) and indices; 1D / 5D / 1M charts; shows when the market is closed
+- **Carousel**: linked screens (e.g. crypto + stocks + currencies) cycle together in a loop, even with auto-rotation off
+- Clock: choose which weather details to show (feels-like, humidity, wind, pressure, AQI, UV, sun, rain); more than 3 rotate
+- System: the QR code fills its whole area; press and hold the Wi-Fi card to see the service hotspot details
+- New hotspot screen with an explanation and an on/off button
+- Menu: 5-column grid with precisely centred icons; carousel screens are marked
+
 ## 2.1.0
 - New name and identity: **Lumen Desk**, with a new logo and an animated boot intro
 - Full English version of the web panel and setup portal, with a language switch; the language is chosen during first setup

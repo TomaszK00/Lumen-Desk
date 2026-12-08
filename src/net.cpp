@@ -9,6 +9,7 @@
 WeatherData weather;
 CryptoData crypto;
 FxData fx;
+StockData stocks;
 PcData pc;
 SemaphoreHandle_t dataMutex;
 
@@ -18,7 +19,7 @@ static uint32_t svcApStarted = 0;
 String apSsid;
 static DNSServer dns;
 static volatile bool refreshReq = true;
-static volatile bool refreshCrypto = false, refreshFx = false;
+static volatile bool refreshCrypto = false, refreshFx = false, refreshStocks = false;
 static int lastHttp = 0;
 static uint32_t lastStaTry = 0;
 
@@ -33,6 +34,7 @@ const char *bandName() {
 void netRequestRefresh() { refreshReq = true; }
 void netRefreshCrypto() { refreshCrypto = true; }
 void netRefreshFx() { refreshFx = true; }
+void netRefreshStocks() { refreshStocks = true; }
 
 static void applyBand() {
   wifi_band_mode_t m = cfg.band == 1 ? WIFI_BAND_MODE_2G_ONLY : cfg.band == 2 ? WIFI_BAND_MODE_5G_ONLY : WIFI_BAND_MODE_AUTO;
@@ -172,7 +174,10 @@ static bool getJson(const String &url, JsonDocument &doc, JsonDocument *filter =
   http.setConnectTimeout(8000);
   http.setUserAgent("LumenDesk/" FW_VERSION);
   if (!http.begin(cli, url)) return false;
-  if (hName && hVal && *hVal) http.addHeader(hName, hVal);
+  if (hName && hVal && *hVal) {
+    if (!strcmp(hName, "User-Agent")) http.setUserAgent(hVal);  // addHeader pomija User-Agent
+    else http.addHeader(hName, hVal);
+  }
   int code = http.GET();
   lastHttp = code;
   if (code != 200) {
@@ -393,16 +398,111 @@ static bool fetchFx() {
   return true;
 }
 
+// ---------------- Spółki (Yahoo Finance, nieoficjalny endpoint wykresu v8, bez klucza) ----------------
+static bool fetchStock(const String &sym, Stock &k) {
+  static const char *RANGE[] = {"1d", "5d", "1mo"}, *INTV[] = {"5m", "30m", "1d"};
+  uint8_t r = cfg.stocksRange > 2 ? 0 : cfg.stocksRange;
+  String u = "https://query1.finance.yahoo.com/v8/finance/chart/" + sym + "?range=" + RANGE[r] + "&interval=" + INTV[r] +
+             "&includePrePost=false";
+  JsonDocument filter;
+  JsonObject fm = filter["chart"]["result"][0]["meta"].to<JsonObject>();
+  for (const char *f : {"symbol", "shortName", "longName", "currency", "regularMarketPrice", "regularMarketDayHigh", "regularMarketDayLow",
+                        "previousClose", "chartPreviousClose", "regularMarketTime"})
+    fm[f] = true;
+  filter["chart"]["result"][0]["indicators"]["quote"][0]["close"] = true;
+  JsonDocument d;
+  if (!getJson(u, d, &filter, "User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"))
+    return false;
+  JsonObject res = d["chart"]["result"][0];
+  JsonObject m = res["meta"];
+  if (m.isNull() || m["regularMarketPrice"].isNull()) return false;
+  // symbol do wyświetlenia bez sufiksu giełdy (CDR.WA -> CDR)
+  String shown = sym;
+  int dot = shown.indexOf('.');
+  if (dot > 0) shown = shown.substring(0, dot);
+  shown.replace("^", "");
+  strlcpy(k.sym, shown.c_str(), sizeof(k.sym));
+  const char *nm = m["shortName"] | (m["longName"] | "");
+  strlcpy(k.name, nm, sizeof(k.name));
+  String ccy = m["currency"] | "";
+  double div = 1;
+  if (ccy == "GBp" || ccy == "GBX") {  // giełda londyńska podaje pensy
+    ccy = "GBP";
+    div = 100;
+  }
+  strlcpy(k.ccy, ccy.c_str(), sizeof(k.ccy));
+  k.price = (m["regularMarketPrice"] | 0.0) / div;
+  k.high = (m["regularMarketDayHigh"] | 0.0) / div;
+  k.low = (m["regularMarketDayLow"] | 0.0) / div;
+  double pc = r == 0 ? (m["previousClose"] | (m["chartPreviousClose"] | 0.0)) : (m["chartPreviousClose"] | 0.0);
+  k.prev = pc / div;
+  k.change = k.prev > 0 ? (k.price / k.prev - 1) * 100 : 0;
+  time_t mt = m["regularMarketTime"] | 0;
+  k.closed = timeValid() && mt > 0 && time(nullptr) - mt > 30 * 60;
+  // wykres: pomiń brakujące punkty, zmniejsz do 56
+  JsonArray cl = res["indicators"]["quote"][0]["close"];
+  static float tmp[400];
+  int n = 0;
+  for (JsonVariant v : cl) {
+    if (v.isNull()) continue;
+    if (n < 400) tmp[n++] = v.as<float>() / div;
+  }
+  k.n = 0;
+  if (n > 1) {
+    int target = min(56, n);
+    for (int i = 0; i < target; i++) k.s[k.n++] = tmp[(long)i * (n - 1) / (target - 1)];
+    k.s[k.n - 1] = k.price;
+  }
+  if (r == 1 || r == 2) {  // zakres z wykresu
+    k.high = k.low = k.s[0];
+    for (int i = 1; i < k.n; i++) k.high = max(k.high, (double)k.s[i]), k.low = min(k.low, (double)k.s[i]);
+  }
+  return true;
+}
+
+static bool fetchStocks() {
+  String list = cfg.stocks;
+  list.replace(" ", "");
+  list.toUpperCase();
+  static StockData sd;
+  sd = StockData();
+  int start = 0, fails = 0;
+  while (start < (int)list.length() && sd.n < MAX_TICK) {
+    int comma = list.indexOf(',', start);
+    if (comma < 0) comma = list.length();
+    String sym = list.substring(start, comma);
+    start = comma + 1;
+    if (!sym.length()) continue;
+    if (fetchStock(sym, sd.st[sd.n])) sd.n++;
+    else fails++;
+    vTaskDelay(pdMS_TO_TICKS(250));
+  }
+  if (!sd.n) {
+    DATA_LOCK();
+    setErr(stocks.err, sizeof(stocks.err));
+    DATA_UNLOCK();
+    return false;
+  }
+  sd.valid = true;
+  sd.updated = time(nullptr);
+  DATA_LOCK();
+  stocks = sd;
+  DATA_UNLOCK();
+  needRedraw = true;
+  Serial.printf("[spółki] %d OK, %d błędów\n", sd.n, fails);
+  return true;
+}
+
 static void netTask(void *) {
-  uint32_t tW = 0, tA = 0, tC = 0, tF = 0;
-  bool firstW = true, firstA = true, firstC = true, firstF = true;
+  uint32_t tW = 0, tA = 0, tC = 0, tF = 0, tS = 0;
+  bool firstW = true, firstA = true, firstC = true, firstF = true, firstS = true;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(1000));
     if (apMode || WiFi.status() != WL_CONNECTED) continue;
     uint32_t now = millis();
     if (refreshReq) {
       refreshReq = false;
-      firstW = firstA = firstC = firstF = true;
+      firstW = firstA = firstC = firstF = firstS = true;
     }
     if (firstW || now - tW > 15 * 60000UL) {
       bool ok = fetchWeather();
@@ -422,6 +522,16 @@ static void netTask(void *) {
     if (refreshFx) {
       refreshFx = false;
       firstF = true;
+    }
+    if (refreshStocks) {
+      refreshStocks = false;
+      firstS = true;
+    }
+    uint32_t sInt = cfg.stocksRefresh * 60000UL;
+    if (pageEnabled(P_STOCKS) && (firstS || now - tS > sInt)) {
+      bool ok = fetchStocks();
+      tS = ok ? now : now - (sInt > 90000UL ? sInt - 90000UL : 0);
+      firstS = false;
     }
     uint32_t cInt = cfg.cryptoRefresh * 60000UL;
     if (pageEnabled(P_CRYPTO) && (firstC || now - tC > cInt)) {

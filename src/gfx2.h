@@ -56,5 +56,6 @@ void chart(const float *v, int n, int x, int y, int w, int h, uint16_t c, bool a
 int textW(const AAFont &f, const char *s);
 int text(const AAFont &f, const char *s, int x, int y, uint16_t c, Align al = AL_L, uint8_t a = 255);
 int textV(const AAFont &f, const char *s, int x, int y, uint16_t top, uint16_t bot, Align al = AL_L);
+void iconC(const AAFont &f, const char *s, int cx, int cy, uint16_t c, uint8_t a = 255);
 int textFit(const AAFont *const *fonts, int nf, const char *s, int x, int y, int maxW, uint16_t c, Align al = AL_L);
 }  // namespace G

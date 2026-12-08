@@ -43,6 +43,12 @@ void configToJson(JsonDocument &d, bool withSecrets) {
   d["vs"] = cfg.vs;
   d["fxBase"] = cfg.fxBase;
   d["fxSymbols"] = cfg.fxSymbols;
+  d["stocks"] = cfg.stocks;
+  d["stocksRefresh"] = cfg.stocksRefresh;
+  d["stocksRange"] = cfg.stocksRange;
+  d["clockInfo"] = cfg.clockInfo;
+  d["groupOn"] = cfg.groupOn;
+  d["groupMask"] = cfg.groupMask;
   d["cryptoRefresh"] = cfg.cryptoRefresh;
   d["fxRefresh"] = cfg.fxRefresh;
   d["cryptoChart"] = cfg.cryptoChart;
@@ -112,6 +118,14 @@ void configFromJson(JsonVariantConst d) {
   get(d, "vs", cfg.vs);
   get(d, "fxBase", cfg.fxBase);
   get(d, "fxSymbols", cfg.fxSymbols);
+  get(d, "stocks", cfg.stocks);
+  get(d, "stocksRefresh", cfg.stocksRefresh);
+  get(d, "stocksRange", cfg.stocksRange);
+  get(d, "clockInfo", cfg.clockInfo);
+  get(d, "groupOn", cfg.groupOn);
+  get(d, "groupMask", cfg.groupMask);
+  cfg.stocksRefresh = constrain(cfg.stocksRefresh, 1, 120);
+  if (cfg.stocksRange > 2) cfg.stocksRange = 0;
   get(d, "cryptoRefresh", cfg.cryptoRefresh);
   get(d, "fxRefresh", cfg.fxRefresh);
   get(d, "cryptoChart", cfg.cryptoChart);

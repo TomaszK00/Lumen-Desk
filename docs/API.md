@@ -32,6 +32,7 @@ curl "http://lumendesk.local/api/notify?title=Door&text=Someone%20is%20at%20the%
 | 3 | Forecast | 9 | Timer / Pomodoro |
 | 4 | Crypto | 10 | Wi-Fi scanner |
 | 5 | Exchange rates | 11 | System |
+| | | 12 | Stocks |
 
 ## PC monitor
 
@@ -52,7 +53,7 @@ curl "http://lumendesk.local/api/notify?title=Door&text=Someone%20is%20at%20the%
 | `POST /api/config` | Update settings (JSON, partial updates allowed) |
 | `GET /api/scan` | Nearby Wi-Fi networks |
 | `GET /api/screenshot.bmp` | Current screen as a 320×240 BMP |
-| `GET /api/refresh?what=crypto\|fx` | Refresh data now (all data if `what` is omitted) |
+| `GET /api/refresh?what=crypto\|fx\|stocks` | Refresh data now (all data if `what` is omitted) |
 | `GET /api/hotspot?on=1\|0` | Service hotspot on or off |
 | `GET /api/alarm/stop` | Stop a ringing alarm |
 | `POST /api/calibrate` | Start touch calibration |

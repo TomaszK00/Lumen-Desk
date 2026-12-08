@@ -1,6 +1,7 @@
 #include "app.h"
 #include <SD.h>
 #include <qrcode.h>
+#include "gfx2.h"
 
 // Zegar SPI wyświetlacza. Jeśli pojawiają się zakłócenia obrazu, ustaw 20000000 w platformio.ini (-DTFT_SPI_HZ=20000000)
 #ifndef TFT_SPI_HZ
@@ -271,13 +272,19 @@ static int qrX, qrY, qrMax;
 static uint16_t qrFg, qrBg;
 static void qrDraw(esp_qrcode_handle_t q) {
   int n = esp_qrcode_get_size(q);
-  int sc = max(1, qrMax / (n + 2));
-  int tot = (n + 2) * sc;
-  gfx->fillRect(qrX, qrY, tot, tot, qrBg);
-  for (int yy = 0; yy < n; yy++)
-    for (int xx = 0; xx < n; xx++)
-      if (esp_qrcode_get_module(q, xx, yy)) gfx->fillRect(qrX + (xx + 1) * sc, qrY + (yy + 1) * sc, sc, sc, qrFg);
+  // skala ułamkowa: kod wypełnia całe pole (z marginesem 1 modułu), krawędzie modułów zaokrąglone do pikseli
+  float sc = (float)qrMax / (n + 2);
+  G::rrect(qrX, qrY, qrMax, qrMax, max(4, qrMax / 14), qrBg);
+  for (int yy = 0; yy < n; yy++) {
+    int y0 = qrY + (int)lroundf((yy + 1) * sc), y1 = qrY + (int)lroundf((yy + 2) * sc);
+    for (int xx = 0; xx < n; xx++) {
+      if (!esp_qrcode_get_module(q, xx, yy)) continue;
+      int x0 = qrX + (int)lroundf((xx + 1) * sc), x1 = qrX + (int)lroundf((xx + 2) * sc);
+      G::rect(x0, y0, x1 - x0, y1 - y0, qrFg);
+    }
+  }
 }
+// rysuje kod QR w kwadracie (x, y, size) – wypełnia go w całości
 void drawQR(const char *text, int x, int y, int maxSize, uint16_t fg, uint16_t bg) {
   qrX = x;
   qrY = y;
@@ -287,6 +294,7 @@ void drawQR(const char *text, int x, int y, int maxSize, uint16_t fg, uint16_t b
   esp_qrcode_config_t c = ESP_QRCODE_CONFIG_DEFAULT();
   c.display_func = qrDraw;
   c.max_qrcode_version = 6;
+  c.qrcode_ecc_level = ESP_QRCODE_ECC_LOW;
   esp_qrcode_generate(&c, text);
 }
 

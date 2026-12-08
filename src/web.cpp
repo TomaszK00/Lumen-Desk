@@ -50,6 +50,8 @@ static void handlePostConfig() {
   bool oFlip = cfg.flip, oInv = cfg.invert, oF = cfg.fahrenheit;
   float oLat = cfg.lat, oLon = cfg.lon;
   String oCoins = cfg.coins, oVs = cfg.vs, oFxB = cfg.fxBase, oFxS = cfg.fxSymbols;
+  String oSt = cfg.stocks;
+  uint8_t oSr = cfg.stocksRange;
   configFromJson(d.as<JsonVariantConst>());
   configSave();
   bool reboot = cfg.ssid != oSsid || cfg.pass != oPass || cfg.ssid2 != oSsid2 || cfg.hostname != oHost || cfg.band != oBand;
@@ -63,7 +65,7 @@ static void handlePostConfig() {
     tzset();
   }
   if (cfg.lat != oLat || cfg.lon != oLon || cfg.fahrenheit != oF || cfg.coins != oCoins || cfg.vs != oVs ||
-      cfg.fxBase != oFxB || cfg.fxSymbols != oFxS)
+      cfg.fxBase != oFxB || cfg.fxSymbols != oFxS || cfg.stocks != oSt || cfg.stocksRange != oSr)
     netRequestRefresh();
   if (!pageEnabled(curPage)) nextPage(1);
   needRedraw = true;
@@ -381,6 +383,7 @@ void webBegin() {
     String what = server.arg("what");
     if (what == "crypto") netRefreshCrypto();
     else if (what == "fx") netRefreshFx();
+    else if (what == "stocks") netRefreshStocks();
     else netRequestRefresh();
     ok();
   });

@@ -428,6 +428,14 @@ int text(const AAFont &f, const char *s, int x, int y, uint16_t c, Align al, uin
 int textV(const AAFont &f, const char *s, int x, int y, uint16_t top, uint16_t bot, Align al) {
   return drawText(f, s, x, y, top, al, 255, true, top, bot);
 }
+void iconC(const AAFont &f, const char *s, int cx, int cy, uint16_t c, uint8_t a) {
+  const char *p = s;
+  const AAGlyph *g = find(f, utf8next(p));
+  if (!g) return;
+  // lewy górny róg obrysu w (cx - w/2, cy - h/2)
+  int x = cx - g->w / 2 - g->xo, y = cy - g->h / 2 - g->yo;
+  drawText(f, s, x, y, c, AL_L, a, false, 0, 0);
+}
 int textFit(const AAFont *const *fonts, int nf, const char *s, int x, int y, int maxW, uint16_t c, Align al) {
   for (int i = 0; i < nf; i++)
     if (textW(*fonts[i], s) <= maxW || i == nf - 1) return text(*fonts[i], s, x, y, c, al);

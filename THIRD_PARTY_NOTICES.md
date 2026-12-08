@@ -16,5 +16,6 @@ Online data sources (free tiers, no API key required):
 - [Open-Meteo](https://open-meteo.com): weather and air quality (CC BY 4.0, attribution required)
 - [CoinGecko](https://www.coingecko.com): cryptocurrency prices (subject to their terms and rate limits)
 - [Frankfurter](https://frankfurter.dev): European Central Bank reference rates
+- Yahoo Finance chart endpoint: stock quotes (unofficial, for personal use; quotes may be delayed)
 
 The SIL OFL 1.1 lets the Inter font be bundled and embedded with software. The font may not be sold on its own.

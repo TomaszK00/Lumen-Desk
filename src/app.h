@@ -6,7 +6,7 @@
 #include <ArduinoJson.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "2.1.0"
+#define FW_VERSION "2.2.0"
 #define FW_NAME "Lumen Desk"
 
 // ---------- Piny NM-CYD-C5 ----------
@@ -50,6 +50,7 @@ enum PageId : uint8_t {
   P_TIMER,
   P_WIFISCAN,
   P_SYSTEM,
+  P_STOCKS,  // dodane w 2.2 – na końcu, by nie zmieniać numeracji
   P_COUNT
 };
 
@@ -81,7 +82,7 @@ struct Config {
   uint16_t nightStart = 23 * 60, nightEnd = 7 * 60;
   uint8_t nightBrightness = 8;
   // Strony
-  uint32_t pages = 0xFFF & ~(1u << P_WIFISCAN);
+  uint32_t pages = 0x1FFF & ~(1u << P_WIFISCAN);
   bool autoRotate = true;
   uint16_t pageInterval = 15;
   // Krypto / waluty
@@ -89,6 +90,15 @@ struct Config {
   String vs = "usd";
   String fxBase = "GBP";
   String fxSymbols = "PLN,EUR,USD";
+  // Spółki (Yahoo Finance)
+  String stocks = "NVDA,TSLA,AAPL,MSFT";
+  uint8_t stocksRefresh = 5;  // minuty
+  uint8_t stocksRange = 0;    // 0 = 1 dzień, 1 = 5 dni, 2 = 1 miesiąc
+  // Zegar – dodatkowe informacje o pogodzie (maska bitowa CI_*)
+  uint16_t clockInfo = 0x23;  // max/min + odczuwalna + AQI
+  // Karuzela – powiązane ekrany przewijane razem
+  bool groupOn = false;
+  uint32_t groupMask = (1u << 4) | (1u << 12) | (1u << 5);  // krypto + spółki + waluty
   uint8_t cryptoRefresh = 5;  // minuty
   uint16_t fxRefresh = 60;    // minuty (EBC publikuje kursy raz dziennie)
   uint8_t cryptoChart = 0;    // 0 = 24 h, 1 = 7 dni
@@ -173,6 +183,25 @@ struct FxData {
   char date[11];
   char err[40] = "";
 };
+struct Stock {
+  char sym[12];
+  char name[24];
+  char ccy[4];
+  double price, high, low, prev;
+  float change;
+  float s[56];
+  uint8_t n;
+  bool closed;
+};
+struct StockData {
+  bool valid = false;
+  time_t updated = 0;
+  uint8_t n = 0;
+  Stock st[MAX_TICK];
+  char err[40] = "";
+};
+// bity cfg.clockInfo
+enum : uint16_t { CI_MAXMIN = 1, CI_FEELS = 2, CI_HUM = 4, CI_WIND = 8, CI_PRESS = 16, CI_AQI = 32, CI_UV = 64, CI_SUN = 128, CI_RAIN = 256 };
 struct PcData {
   uint32_t lastMs = 0;
   bool ever = false;
@@ -185,6 +214,7 @@ struct PcData {
 extern WeatherData weather;
 extern CryptoData crypto;
 extern FxData fx;
+extern StockData stocks;
 extern PcData pc;
 extern SemaphoreHandle_t dataMutex;
 #define DATA_LOCK() xSemaphoreTake(dataMutex, portMAX_DELAY)
@@ -203,6 +233,7 @@ void netRequestRefresh();
 void netStartTask();
 void netRefreshCrypto();
 void netRefreshFx();
+void netRefreshStocks();
 bool timeValid();
 String ipString();
 const char *bandName();
