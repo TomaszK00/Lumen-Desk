@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.2
+- Cleaner sound on the board: the output is now unipolar (it rests at zero and its average level follows the note's envelope), so the speaker line no longer sits at half supply during and after sounds, where it picked up crackles from the display and Wi-Fi
+- 8-bit output with error-feedback noise shaping for a smoother tone; the output switches off ~30 ms after the last note
+
 ## 2.6.1
 - Fix a quiet "busy processor" hiss between sounds: the sigma-delta output is now switched off completely in silence and the speaker pin is held low, as in older versions; it fades in for ~16 ms before a sound and out ~2 s after the last one
 

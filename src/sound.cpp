@@ -19,33 +19,25 @@ const Note MEL_CHIME[] = {{1319, 380, 0}, {988, 900, 0}};  // dwa dzwonki, jak �
 const uint8_t MEL_CHIME_N = sizeof(MEL_CHIME) / sizeof(Note);
 
 // ---- wyjście: modulator sigma-delta (SDM) + timer 16 kHz; awaryjnie stary PWM z LEDC ----
-// W ciszy SDM jest całkowicie wyłączony, a pin trzymany w stanie niskim (jak dawniej) – żadnego szumu.
-// Przed dźwiękiem wyjście jest w ~16 ms podnoszone do środka, a ~2 s po ostatnim dźwięku powoli opuszczane.
-enum OutState : uint8_t { O_OFF, O_UP, O_ON, O_DOWN };
-static OutState ost = O_OFF;
+// Sygnał jest jednobiegunowy: w ciszy wyjście = 0 (pin nisko, SDM wyłączony), a w czasie dźwięku średni
+// poziom podąża za obwiednią i sam opada do zera. Kwantyzacja do 8 bitów z kształtowaniem szumu
+// (sprzężenie błędu) – szum kwantyzacji ucieka w wysokie częstotliwości, których głośniczek nie gra.
 static sdm_channel_handle_t sdm = nullptr;
 static gptimer_handle_t tmr = nullptr;
 static bool useSynth = false;
+static volatile bool outOn = false;
 static volatile int32_t gain = 0;  // 0..256 (głośność)
-static volatile int16_t bias = -128, biasTarget = -128;
-static uint8_t biasDiv = 0;
-static uint32_t lastSound = 0;
-static struct {
-  uint16_t f;
-  uint8_t p;
-} pend[4];
-static uint8_t pendN = 0;
+static int32_t qErr = 0;
+static uint32_t quietSince = 0;
 
 static bool IRAM_ATTR onSample(gptimer_handle_t, const gptimer_alarm_event_data_t *, void *) {
-  int32_t s = Synth::active() ? (Synth::sample() * gain) >> 16 : 0;  // ±127 przy pełnej głośności
-  if (bias != biasTarget && ++biasDiv >= (bias < biasTarget ? 2 : 16)) {
-    biasDiv = 0;
-    bias += bias < biasTarget ? 1 : -1;
-  }
-  int32_t d = bias + s * (bias + 128) / 128;
-  if (d > 127) d = 127;
-  if (d < -128) d = -128;
-  sdm_channel_set_pulse_density(sdm, (int8_t)d);
+  int32_t q = ((Synth::sampleU() * gain) >> 8) + qErr;  // poziom w jednostkach 1/256 kroku SDM, 0..~65000
+  int32_t lvl = q >> 8;
+  if (lvl > 255) lvl = 255;
+  if (lvl < 0) lvl = 0;
+  qErr = q - (lvl << 8);
+  if (qErr > 1024 || qErr < -1024) qErr = 0;
+  sdm_channel_set_pulse_density(sdm, (int8_t)(lvl - 128));
   return false;
 }
 
@@ -83,35 +75,27 @@ static void hit(uint16_t f, uint8_t patch) {
     return;
   }
   updateGain();
-  lastSound = millis();
-  if (ost == O_ON) {
-    Synth::strike(f, (Synth::Patch)(patch & 3), patch == 2 ? 0.8f : 0.55f);
-    return;
-  }
-  if (pendN < 4) pend[pendN].f = f, pend[pendN].p = patch, pendN++;
-  if (ost == O_OFF) {
+  Synth::strike(f, (Synth::Patch)(patch & 3), patch == 2 ? 0.9f : 0.6f);
+  quietSince = 0;
+  if (!outOn) {
     if (!sdmOpen()) return;
-    bias = -128;
-    biasDiv = 0;
+    qErr = 0;
+    outOn = true;
     gptimer_start(tmr);
   }
-  biasTarget = 0;
-  ost = O_UP;
 }
 
 static void outLoop() {
-  if (!useSynth) return;
-  if (ost == O_UP && bias >= 0) {  // wyjście gotowe – zagraj zaległe nuty
-    ost = O_ON;
-    for (uint8_t i = 0; i < pendN; i++) Synth::strike(pend[i].f, (Synth::Patch)(pend[i].p & 3), pend[i].p == 2 ? 0.8f : 0.55f);
-    pendN = 0;
-  } else if (ost == O_ON) {
-    if (Synth::active()) lastSound = millis();
-    else if (millis() - lastSound > 2000) biasTarget = -128, ost = O_DOWN;
-  } else if (ost == O_DOWN && bias <= -128) {
+  if (!useSynth || !outOn) return;
+  if (Synth::active()) {
+    quietSince = 0;
+    return;
+  }
+  if (!quietSince) quietSince = millis() | 1;
+  else if (millis() - quietSince > 30) {  // wszystko wybrzmiało – wyłącz wyjście
     gptimer_stop(tmr);
+    outOn = false;
     sdmClose();
-    ost = O_OFF;
   }
 }
 
@@ -145,7 +129,6 @@ static bool playing = false;
 void soundStop() {
   playing = false;
   mel = nullptr;
-  pendN = 0;
   if (useSynth)
     for (int i = 0; i < Synth::NV; i++) Synth::V[i].on = false;
   else ledcWrite(PIN_SPEAKER, 0);

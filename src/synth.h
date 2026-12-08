@@ -41,10 +41,10 @@ static inline void strike(float hz, Patch p, float level = 1.0f) {
   float r2 = 2.0f, l2 = 0.25f, tau = 0.6f, tau2 = 0.12f, att = 0.003f, glideTo = 1.0f, glideT = 0;
   switch (p) {
     case P_BELL:  // miękki dzwonek / wibrafon
-      r2 = 4.0f, l2 = 0.22f, tau = 0.55f, tau2 = 0.09f, att = 0.004f;
+      r2 = 4.0f, l2 = 0.22f, tau = 0.55f, tau2 = 0.09f, att = 0.008f;
       break;
     case P_SOFT:  // łagodny ton, prawie czysty sinus
-      r2 = 2.0f, l2 = 0.10f, tau = 0.32f, tau2 = 0.08f, att = 0.006f;
+      r2 = 2.0f, l2 = 0.10f, tau = 0.32f, tau2 = 0.08f, att = 0.010f;
       break;
     case P_TAP:  // drewniane „tuk”: krótki, z szybkim opadaniem wysokości
       r2 = 2.7f, l2 = 0.35f, tau = 0.018f, tau2 = 0.006f, att = 0.0008f, glideTo = 0.55f, glideT = 0.025f;
@@ -73,13 +73,17 @@ static inline bool active() {
   return false;
 }
 
-// Jedna próbka, zakres około -32767..32767
-static inline int32_t sample() {
+// Jedna próbka „jednobiegunowa”: 0 = cisza (linia w stanie niskim), średni poziom rośnie i maleje razem z obwiednią.
+// Dzięki temu wyjście nie musi stać na połowie napięcia między dźwiękami (to przenosiło szumy z zasilania).
+// Zakres 0..około 65000.
+static inline int32_t sampleU() {
   int32_t s = 0;
   for (int i = 0; i < NV; i++) {
     Voice &v = V[i];
     if (!v.on) continue;
-    int32_t a = (SINE[v.ph >> 24] * v.env + SINE[v.ph2 >> 24] * v.env2) >> 15;
+    int32_t e = v.env + v.env2;
+    int32_t osc = (SINE[v.ph >> 24] * v.env + SINE[v.ph2 >> 24] * v.env2) >> 15;
+    int32_t a = e + osc - (osc >> 3);  // 0.125·e … 1.875·e
     if (v.att < v.attN) a = a * v.att / v.attN, v.att++;
     s += a;
     v.ph += v.inc;
@@ -93,11 +97,8 @@ static inline int32_t sample() {
     v.env2 = (int32_t)(((uint32_t)v.env2 * v.dec2) >> 16);
     if (v.env < 40) v.on = false;
   }
-  // miękkie ograniczenie przy kilku głosach naraz
-  if (s > 24000) s = 24000 + (s - 24000) / 4;
-  if (s < -24000) s = -24000 + (s + 24000) / 4;
-  if (s > 32767) s = 32767;
-  if (s < -32767) s = -32767;
+  if (s > 52000) s = 52000 + (s - 52000) / 4;  // miękkie ograniczenie
+  if (s > 65000) s = 65000;
   return s;
 }
 
