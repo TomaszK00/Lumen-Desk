@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.1
+- Simple sound style: one frequency change per note using `ledc_set_freq` instead of re-configuring the LEDC timer every millisecond, which caused crackles; no more pitch glides
+- Touch sound is a clear 45 ms "tock" at 1.1 kHz instead of a very short burst that sounded like a crackle
+- Notes end cleanly once the pulse width gets too narrow, instead of fading into noise
+
 ## 2.7.0
 - New **Sound style** setting (web panel → Sound, and on the device: hold the System icon in the menu): *Simple* (default) or *Synthesizer*
 - *Simple*: the tone is generated in hardware by LEDC, as in the older versions, so it stays clean on any board, but each note now fades out (envelope updated every 1 ms by a separate task), the touch sound is a short falling "tick" and melodies sound like small bells instead of a beeping alarm

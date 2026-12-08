@@ -4,6 +4,8 @@
 #include "synth.h"
 #include <driver/gptimer.h>
 #include <driver/sdm.h>
+#include <driver/ledc.h>
+#include "esp32-hal-periman.h"
 
 // Melodie: {częstotliwość, ms do następnej nuty, barwa}. Nuty wybrzmiewają same (obwiednia), więc się nakładają.
 // Barwy: 0 = dzwonek, 1 = miękki ton, 2 = puknięcie, 3 = niskie „bum”.
@@ -28,8 +30,8 @@ static volatile bool ledcOn = false;
 static TaskHandle_t envTask = nullptr;
 static portMUX_TYPE envMux = portMUX_INITIALIZER_UNLOCKED;
 static struct {
-  float f, glide, amp, dec, maxDuty;
-  uint16_t glideMs, ms;
+  float f, amp, dec, maxDuty;
+  uint16_t ms;
 } ev;
 static volatile bool evNew = false;
 
@@ -40,47 +42,55 @@ static void ledcEnsure() {
   ledcOn = true;
 }
 
+// Zmiana częstotliwości bez pełnej rekonfiguracji timera LEDC (ledcChangeFrequency resetuje timer,
+// co przy częstych zmianach dawało trzaski).
+static void setFreq(uint32_t f) {
+  ledc_channel_handle_t *bus = (ledc_channel_handle_t *)perimanGetPinBus(PIN_SPEAKER, ESP32_BUS_TYPE_LEDC);
+  if (!bus || ledc_set_freq((ledc_mode_t)(bus->channel / SOC_LEDC_CHANNEL_NUM), (ledc_timer_t)bus->timer_num, f) != ESP_OK)
+    ledcChangeFrequency(PIN_SPEAKER, f, 10);
+}
+
 static void envLoop(void *) {
-  float f = 0, glide = 1, amp = 0, dec = 1;
-  uint16_t glideMs = 0, left = 0;
-  uint32_t lastF = 0;
+  float amp = 0, dec = 1, maxDuty = 0;
+  uint16_t left = 0;
+  uint32_t lastDuty = 0;
   for (;;) {
-    if (amp <= 0.01f && !evNew) {
+    if (amp <= 0 && !evNew) {
       ledcWrite(PIN_SPEAKER, 0);
+      lastDuty = 0;
       ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+      continue;
     }
     if (evNew) {
       portENTER_CRITICAL(&envMux);
-      f = ev.f, glide = ev.glide, amp = ev.amp, dec = ev.dec, glideMs = ev.glideMs, left = ev.ms;
+      float f = ev.f;
+      amp = ev.amp, dec = ev.dec, left = ev.ms, maxDuty = ev.maxDuty;
       evNew = false;
       portEXIT_CRITICAL(&envMux);
-      lastF = 0;
+      if (amp > 0) setFreq((uint32_t)f);  // jedna zmiana częstotliwości na nutę
     }
-    if ((uint32_t)f != lastF) ledcChangeFrequency(PIN_SPEAKER, (uint32_t)f, 10), lastF = (uint32_t)f;
-    ledcWrite(PIN_SPEAKER, (uint32_t)(amp * ev.maxDuty));
+    uint32_t d = (uint32_t)(amp * maxDuty);
+    if (d < 6) d = 0, amp = 0;  // bardzo wąskie impulsy dają tylko szum – kończymy nutę
+    if (d != lastDuty) ledcWrite(PIN_SPEAKER, d), lastDuty = d;
     vTaskDelay(1);
     amp *= dec;
-    if (glideMs) f *= glide, glideMs--;
     if (left && --left == 0) amp = 0;
-    if (amp < 0.01f) amp = 0;
   }
 }
 
 static void ledcHit(uint16_t f, uint8_t patch) {
   float v = cfg.volume / 100.0f;
-  float tau = 0.35f, glideTo = 1, glideT = 0;
+  float tau = 0.35f, lvl = 0.45f;
   uint16_t ms = 1500;
   switch (patch & 3) {
-    case 0: tau = 0.30f; break;                                      // dzwonek
-    case 1: tau = 0.16f; break;                                      // miękki ton
-    case 2: tau = 0.006f, glideTo = 0.6f, glideT = 0.012f, ms = 18; break;  // „pyk”
-    case 3: tau = 0.06f, glideTo = 0.8f, glideT = 0.05f, ms = 220; break;   // „bum”
+    case 0: tau = 0.30f; break;                             // dzwonek
+    case 1: tau = 0.16f; break;                             // miękki ton
+    case 2: tau = 0.014f, ms = 45, lvl = 0.6f; break;       // puknięcie
+    case 3: tau = 0.07f, ms = 220, lvl = 0.6f; break;       // „bum”
   }
-  uint16_t gms = (uint16_t)(glideT * 1000);
   portENTER_CRITICAL(&envMux);
   ev.f = f, ev.amp = 1, ev.dec = expf(-0.001f / tau), ev.ms = ms;
-  ev.glideMs = gms, ev.glide = gms ? powf(glideTo, 1.0f / gms) : 1;
-  ev.maxDuty = 512 * v * v * (patch == 2 ? 0.7f : 0.45f);  // 50% wypełnienia = pełna głośność
+  ev.maxDuty = 512 * v * v * lvl;  // 50% wypełnienia = pełna głośność
   evNew = true;
   portEXIT_CRITICAL(&envMux);
   xTaskNotifyGive(envTask);
@@ -218,7 +228,7 @@ void playMelody(const Note *n, uint8_t count, uint8_t repeat) {
 
 void soundTap() {
   if (playing) return;  // nie przerywaj melodii
-  hit(cfg.soundMode == 1 ? 520 : 900, 2);
+  hit(cfg.soundMode == 1 ? 520 : 1100, 2);
 }
 
 void soundError() {
