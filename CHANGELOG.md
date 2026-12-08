@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.5.1
+- Fix ESP32-C5 builds by decoding photos through JPEGDEC's file callbacks instead of the unavailable `open(File&)` overload
+
 ## 2.5.0
 - Menu: tap an icon to turn that screen on or off; press and hold to open the screen's own settings, with *Open screen* and *Done* buttons
 - On-device settings: clock (24 h, seconds bar, weather details), weather units, items per screen, chart and refresh for crypto, stocks and currencies, photo interval and clock, Pomodoro times, and system options (animations, hotspot always on, touch sound)
