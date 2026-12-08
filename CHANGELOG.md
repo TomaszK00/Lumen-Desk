@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.0
+- New **Sound style** setting (web panel → Sound, and on the device: hold the System icon in the menu): *Simple* (default) or *Synthesizer*
+- *Simple*: the tone is generated in hardware by LEDC, as in the older versions, so it stays clean on any board, but each note now fades out (envelope updated every 1 ms by a separate task), the touch sound is a short falling "tick" and melodies sound like small bells instead of a beeping alarm
+- *Synthesizer*: the sine-tone engine from 2.6, now with a higher-priority timer interrupt; on some boards its signal path picks up noise, so it is marked experimental
+
 ## 2.6.2
 - Cleaner sound on the board: the output is now unipolar (it rests at zero and its average level follows the note's envelope), so the speaker line no longer sits at half supply during and after sounds, where it picked up crackles from the display and Wi-Fi
 - 8-bit output with error-feedback noise shaping for a smoother tone; the output switches off ~30 ms after the last note

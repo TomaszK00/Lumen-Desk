@@ -67,6 +67,7 @@ void configToJson(JsonDocument &d, bool withSecrets) {
   d["volume"] = cfg.volume;
   d["chime"] = cfg.chime;
   d["touchBeep"] = cfg.touchBeep;
+  d["soundMode"] = cfg.soundMode;
   d["alarmOn"] = cfg.alarmOn;
   d["alarmTime"] = cfg.alarmTime;
   d["alarmDays"] = cfg.alarmDays;
@@ -160,6 +161,8 @@ void configFromJson(JsonVariantConst d) {
   get(d, "volume", cfg.volume);
   get(d, "chime", cfg.chime);
   get(d, "touchBeep", cfg.touchBeep);
+  get(d, "soundMode", cfg.soundMode);
+  if (cfg.soundMode > 1) cfg.soundMode = 0;
   get(d, "alarmOn", cfg.alarmOn);
   get(d, "alarmTime", cfg.alarmTime);
   get(d, "alarmDays", cfg.alarmDays);

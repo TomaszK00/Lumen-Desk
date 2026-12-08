@@ -6,7 +6,7 @@
 #include <ArduinoJson.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "2.6.2"
+#define FW_VERSION "2.7.0"
 #define FW_NAME "Lumen Desk"
 
 // ---------- Piny NM-CYD-C5 ----------
@@ -119,6 +119,7 @@ struct Config {
   uint8_t volume = 40;
   bool chime = false;
   bool touchBeep = true;
+  uint8_t soundMode = 0;  // 0 = proste (LEDC z wygasaniem), 1 = syntezator (SDM)
   // Budzik
   bool alarmOn = false;
   uint16_t alarmTime = 7 * 60;

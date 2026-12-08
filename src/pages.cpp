@@ -1512,6 +1512,8 @@ static const char *const L_FXREF_EN[] = {"30 min", "1 hour", "3 hours", "6 hours
 static const int V_C7[] = {0, 1};
 static const char *const L_C7_PL[] = {"24 godziny", "7 dni"};
 static const char *const L_C7_EN[] = {"24 hours", "7 days"};
+static const char *const L_SND_PL[] = {"proste", "syntezator"};
+static const char *const L_SND_EN[] = {"simple", "synthesizer"};
 static const int V_SR[] = {0, 1, 2};
 static const char *const L_SR_PL[] = {"1 dzień", "5 dni", "1 miesiąc"};
 static const char *const L_SR_EN[] = {"1 day", "5 days", "1 month"};
@@ -1573,7 +1575,7 @@ static int rowsFor(int p, SRow *r) {
       break;
     case P_SYSTEM:
       r[n++] = {"Animacje przejść", "Transitions", [] { return (int)cfg.anim; }, [](int v) { cfg.anim = v; }, nullptr, nullptr, nullptr, 0, nullptr};
-      r[n++] = {"Hotspot zawsze wł.", "Hotspot always on", [] { return (int)cfg.svcAlways; }, [](int v) { cfg.svcAlways = v; }, nullptr, nullptr, nullptr, 0, nullptr};
+      r[n++] = {"Rodzaj dźwięków", "Sound style", [] { return (int)cfg.soundMode; }, [](int v) { cfg.soundMode = v; }, V_C7, L_SND_PL, L_SND_EN, 2, [] { playMelody(MEL_NOTIFY, MEL_NOTIFY_N); }};
       r[n++] = {"Dźwięk dotyku", "Touch sound", [] { return (int)cfg.touchBeep; }, [](int v) { cfg.touchBeep = v; }, nullptr, nullptr, nullptr, 0, nullptr};
       break;
   }

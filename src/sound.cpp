@@ -18,20 +18,86 @@ const uint8_t MEL_DONE_N = sizeof(MEL_DONE) / sizeof(Note);
 const Note MEL_CHIME[] = {{1319, 380, 0}, {988, 900, 0}};  // dwa dzwonki, jak „ding–dong”
 const uint8_t MEL_CHIME_N = sizeof(MEL_CHIME) / sizeof(Note);
 
-// ---- wyjście: modulator sigma-delta (SDM) + timer 16 kHz; awaryjnie stary PWM z LEDC ----
-// Sygnał jest jednobiegunowy: w ciszy wyjście = 0 (pin nisko, SDM wyłączony), a w czasie dźwięku średni
-// poziom podąża za obwiednią i sam opada do zera. Kwantyzacja do 8 bitów z kształtowaniem szumu
-// (sprzężenie błędu) – szum kwantyzacji ucieka w wysokie częstotliwości, których głośniczek nie gra.
+// ---- wyjście dźwięku: dwa tryby (cfg.soundMode) ----
+// 0 = „proste”: ton generuje sprzętowo LEDC (jak w starszych wersjach, bez szumów), a osobne zadanie co 1 ms
+//     prowadzi obwiednię (wygasanie), opadanie wysokości i długość – więc zamiast pisku jest „pyk” i dzwonek.
+// 1 = „syntezator”: sinusy z 4 głosów przez modulator sigma-delta (SDM) i timer 16 kHz – wymaga czystego toru audio.
+
+// ===== tryb 0: LEDC + obwiednia =====
+static volatile bool ledcOn = false;
+static TaskHandle_t envTask = nullptr;
+static portMUX_TYPE envMux = portMUX_INITIALIZER_UNLOCKED;
+static struct {
+  float f, glide, amp, dec, maxDuty;
+  uint16_t glideMs, ms;
+} ev;
+static volatile bool evNew = false;
+
+static void ledcEnsure() {
+  if (ledcOn) return;
+  ledcAttach(PIN_SPEAKER, 2000, 10);
+  ledcWrite(PIN_SPEAKER, 0);
+  ledcOn = true;
+}
+
+static void envLoop(void *) {
+  float f = 0, glide = 1, amp = 0, dec = 1;
+  uint16_t glideMs = 0, left = 0;
+  uint32_t lastF = 0;
+  for (;;) {
+    if (amp <= 0.01f && !evNew) {
+      ledcWrite(PIN_SPEAKER, 0);
+      ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    }
+    if (evNew) {
+      portENTER_CRITICAL(&envMux);
+      f = ev.f, glide = ev.glide, amp = ev.amp, dec = ev.dec, glideMs = ev.glideMs, left = ev.ms;
+      evNew = false;
+      portEXIT_CRITICAL(&envMux);
+      lastF = 0;
+    }
+    if ((uint32_t)f != lastF) ledcChangeFrequency(PIN_SPEAKER, (uint32_t)f, 10), lastF = (uint32_t)f;
+    ledcWrite(PIN_SPEAKER, (uint32_t)(amp * ev.maxDuty));
+    vTaskDelay(1);
+    amp *= dec;
+    if (glideMs) f *= glide, glideMs--;
+    if (left && --left == 0) amp = 0;
+    if (amp < 0.01f) amp = 0;
+  }
+}
+
+static void ledcHit(uint16_t f, uint8_t patch) {
+  float v = cfg.volume / 100.0f;
+  float tau = 0.35f, glideTo = 1, glideT = 0;
+  uint16_t ms = 1500;
+  switch (patch & 3) {
+    case 0: tau = 0.30f; break;                                      // dzwonek
+    case 1: tau = 0.16f; break;                                      // miękki ton
+    case 2: tau = 0.006f, glideTo = 0.6f, glideT = 0.012f, ms = 18; break;  // „pyk”
+    case 3: tau = 0.06f, glideTo = 0.8f, glideT = 0.05f, ms = 220; break;   // „bum”
+  }
+  uint16_t gms = (uint16_t)(glideT * 1000);
+  portENTER_CRITICAL(&envMux);
+  ev.f = f, ev.amp = 1, ev.dec = expf(-0.001f / tau), ev.ms = ms;
+  ev.glideMs = gms, ev.glide = gms ? powf(glideTo, 1.0f / gms) : 1;
+  ev.maxDuty = 512 * v * v * (patch == 2 ? 0.7f : 0.45f);  // 50% wypełnienia = pełna głośność
+  evNew = true;
+  portEXIT_CRITICAL(&envMux);
+  xTaskNotifyGive(envTask);
+}
+
+// ===== tryb 1: syntezator przez SDM =====
+// Sygnał jednobiegunowy: w ciszy wyjście = 0, w czasie dźwięku średni poziom podąża za obwiednią.
 static sdm_channel_handle_t sdm = nullptr;
 static gptimer_handle_t tmr = nullptr;
-static bool useSynth = false;
+static bool synthOk = false;
 static volatile bool outOn = false;
 static volatile int32_t gain = 0;  // 0..256 (głośność)
 static int32_t qErr = 0;
 static uint32_t quietSince = 0;
 
 static bool IRAM_ATTR onSample(gptimer_handle_t, const gptimer_alarm_event_data_t *, void *) {
-  int32_t q = ((Synth::sampleU() * gain) >> 8) + qErr;  // poziom w jednostkach 1/256 kroku SDM, 0..~65000
+  int32_t q = ((Synth::sampleU() * gain) >> 8) + qErr;
   int32_t lvl = q >> 8;
   if (lvl > 255) lvl = 255;
   if (lvl < 0) lvl = 0;
@@ -61,20 +127,9 @@ static void sdmClose() {  // pin z powrotem jako zwykłe wyjście w stanie niski
   digitalWrite(PIN_SPEAKER, LOW);
 }
 
-static void updateGain() {
+static void synthHit(uint16_t f, uint8_t patch) {
   float v = cfg.volume / 100.0f;
   gain = (int32_t)(256 * v * v + 0.5f);
-}
-
-static void hit(uint16_t f, uint8_t patch) {
-  if (f == 0 || cfg.volume == 0) return;
-  if (!useSynth) {  // awaryjnie: krótki ton prostokątny
-    ledcChangeFrequency(PIN_SPEAKER, f, 10);
-    float v = cfg.volume / 100.0f;
-    ledcWrite(PIN_SPEAKER, max<uint32_t>(3, 512 * v * v));
-    return;
-  }
-  updateGain();
   Synth::strike(f, (Synth::Patch)(patch & 3), patch == 2 ? 0.9f : 0.6f);
   quietSince = 0;
   if (!outOn) {
@@ -86,7 +141,7 @@ static void hit(uint16_t f, uint8_t patch) {
 }
 
 static void outLoop() {
-  if (!useSynth || !outOn) return;
+  if (!outOn) return;
   if (Synth::active()) {
     quietSince = 0;
     return;
@@ -99,26 +154,39 @@ static void outLoop() {
   }
 }
 
+static void hit(uint16_t f, uint8_t patch) {
+  if (f == 0 || cfg.volume == 0) return;
+  if (cfg.soundMode == 1 && synthOk) {
+    if (ledcOn) {  // przełączenie trybu w locie
+      ledcDetach(PIN_SPEAKER);
+      ledcOn = false;
+      sdmClose();
+    }
+    synthHit(f, patch);
+  } else {
+    if (outOn) return;  // syntezator jeszcze gra – poczekaj
+    ledcEnsure();
+    ledcHit(f, patch);
+  }
+}
+
 void soundBegin() {
   Synth::init();
+  xTaskCreate(envLoop, "snd", 3072, nullptr, 5, &envTask);
   gptimer_config_t tc = {};
   tc.clk_src = GPTIMER_CLK_SRC_DEFAULT;
   tc.direction = GPTIMER_COUNT_UP;
   tc.resolution_hz = 1000000;
+  tc.intr_priority = 3;
   gptimer_alarm_config_t ac = {};
   ac.alarm_count = 1000000 / Synth::SR;
   ac.reload_count = 0;
   ac.flags.auto_reload_on_alarm = true;
   gptimer_event_callbacks_t cb = {};
   cb.on_alarm = onSample;
-  useSynth = sdmOpen() && gptimer_new_timer(&tc, &tmr) == ESP_OK && gptimer_set_alarm_action(tmr, &ac) == ESP_OK &&
-             gptimer_register_event_callbacks(tmr, &cb, nullptr) == ESP_OK && gptimer_enable(tmr) == ESP_OK;
-  if (useSynth) sdmClose();  // test się udał – w ciszy pin stoi nisko
-  else {
-    if (sdm) sdm_channel_disable(sdm), sdm_del_channel(sdm), sdm = nullptr;
-    ledcAttach(PIN_SPEAKER, 2000, 10);
-    ledcWrite(PIN_SPEAKER, 0);
-  }
+  synthOk = gptimer_new_timer(&tc, &tmr) == ESP_OK && gptimer_set_alarm_action(tmr, &ac) == ESP_OK &&
+            gptimer_register_event_callbacks(tmr, &cb, nullptr) == ESP_OK && gptimer_enable(tmr) == ESP_OK;
+  ledcEnsure();
 }
 
 static const Note *mel = nullptr;
@@ -129,9 +197,11 @@ static bool playing = false;
 void soundStop() {
   playing = false;
   mel = nullptr;
-  if (useSynth)
-    for (int i = 0; i < Synth::NV; i++) Synth::V[i].on = false;
-  else ledcWrite(PIN_SPEAKER, 0);
+  for (int i = 0; i < Synth::NV; i++) Synth::V[i].on = false;
+  portENTER_CRITICAL(&envMux);
+  ev.amp = 0, ev.ms = 1;
+  evNew = true;
+  portEXIT_CRITICAL(&envMux);
 }
 
 bool soundBusy() { return playing; }
@@ -148,9 +218,7 @@ void playMelody(const Note *n, uint8_t count, uint8_t repeat) {
 
 void soundTap() {
   if (playing) return;  // nie przerywaj melodii
-  static const Note T[] = {{520, 12, 2}};
-  if (useSynth) hit(520, 2);
-  else playMelody(T, 1, 1);
+  hit(cfg.soundMode == 1 ? 520 : 900, 2);
 }
 
 void soundError() {
@@ -176,7 +244,6 @@ void soundLoop() {
     if (melRep != 255 && --melRep == 0) {
       playing = false;
       mel = nullptr;
-      if (!useSynth) ledcWrite(PIN_SPEAKER, 0);
       return;
     }
   }
