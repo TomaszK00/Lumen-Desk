@@ -948,6 +948,14 @@ static void scanPhotos() {
 
 static JPEGDEC jpeg;
 static int jOffX, jOffY;
+// Odczyt strumieniowy omija wariant JPEGDEC::open(File&), który może nie być
+// dostępny w bibliotece skompilowanej dla ESP32-C5.
+static int32_t jpegRead(JPEGFILE *handle, uint8_t *buffer, int32_t length) {
+  return ((File *)handle->fHandle)->read(buffer, length);
+}
+static int32_t jpegSeek(JPEGFILE *handle, int32_t position) {
+  return ((File *)handle->fHandle)->seek(position);
+}
 static int jpegDraw(JPEGDRAW *p) {
   int w = p->iWidthUsed ? p->iWidthUsed : p->iWidth;
   for (int yy = 0; yy < p->iHeight; yy++) {
@@ -970,7 +978,7 @@ static bool loadPhoto(const String &p) {
   File f = fs.open(p.substring(3), "r");
   if (!f) return false;
   bool ok = false;
-  if (jpeg.open(f, jpegDraw)) {
+  if (jpeg.open((void *)&f, f.size(), nullptr, jpegRead, jpegSeek, jpegDraw)) {
     int w = jpeg.getWidth(), h = jpeg.getHeight(), opt = 0, s = 1;
     while (s < 8 && (w / (s * 2) >= SCREEN_W && h / (s * 2) >= SCREEN_H)) s *= 2;
     opt = s == 2 ? JPEG_SCALE_HALF : s == 4 ? JPEG_SCALE_QUARTER : s == 8 ? JPEG_SCALE_EIGHTH : 0;
