@@ -43,7 +43,7 @@
 | <img src="docs/images/currencies.png" width="260"><br>Exchange rates | <img src="docs/images/stocks-list.png" width="260"><br>Ticker list mode | <img src="docs/images/clock-details.png" width="260"><br>Clock with weather details |
 | <img src="docs/images/pc-monitor.png" width="260"><br>PC monitor | <img src="docs/images/timer.png" width="260"><br>Timer / Pomodoro | <img src="docs/images/countdown.png" width="260"><br>Countdown |
 | <img src="docs/images/wifi-scanner.png" width="260"><br>Wi-Fi scanner | <img src="docs/images/system.png" width="260"><br>System | <img src="docs/images/menu.png" width="260"><br>Menu |
-| <img src="docs/images/boot.png" width="260"><br>Boot screen | <img src="docs/images/notification.png" width="260"><br>Notification | <img src="docs/images/wifi-setup.png" width="260"><br>First-time setup |
+| <img src="docs/images/screen-settings.png" width="260"><br>Screen settings | <img src="docs/images/notification.png" width="260"><br>Notification | <img src="docs/images/wifi-setup.png" width="260"><br>First-time setup |
 
 ## ðŸ§© Hardware
 
@@ -98,6 +98,7 @@ Later updates can be installed over the air: open the web panel, go to **Tools â
 |---|---|
 | Swipe left / right, or tap the screen edges | Next / previous page |
 | Press and hold (~1 s) | Menu: pages, brightness, auto-rotate, hotspot |
+| In the menu: tap / hold an icon | Turn that screen on or off / open its settings |
 | Tap the centre | Page action: next ticker or photo, refresh, rescan |
 | Press and hold the Wi-Fi card on *System* | Service hotspot details and on/off |
 | **BOOT** short / long press | Next page / menu |

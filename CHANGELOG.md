@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.0
+- Menu: tap an icon to turn that screen on or off; press and hold to open the screen's own settings, with *Open screen* and *Done* buttons
+- On-device settings: clock (24 h, seconds bar, weather details), weather units, items per screen, chart and refresh for crypto, stocks and currencies, photo interval and clock, Pomodoro times, and system options (animations, hotspot always on, touch sound)
+- Smaller menu icons, so they no longer touch the labels; disabled screens are struck through
+
 ## 2.4.0
 - Web panel: crypto, stocks and currencies share one layout (selected, popular, search, then currency, refresh, chart and items per screen in one row)
 - Currencies: add any ECB currency by code, reorder the selection, and choose a 7, 30 or 90-day chart
