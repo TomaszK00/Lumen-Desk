@@ -47,7 +47,7 @@ void setup() {
   if (!apMode) {
     String l2 = "http://" + ipString() + "  ·  " + bandName();
     drawSplash(tr("Połączono", "Connected"), l2.c_str(), 100);
-    playMelody(MEL_CHIME, MEL_CHIME_N);
+    playMelody(MEL_BOOT, MEL_BOOT_N);
     uint32_t t0 = millis();
     while (millis() - t0 < 1500) {
       backlightLoop();

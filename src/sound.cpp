@@ -1,44 +1,111 @@
 // Dźwięk (wzmacniacz SC8002B na GPIO26, PWM z LEDC) i dioda RGB WS2812 (GPIO27)
 #include "app.h"
 
-const Note MEL_ALARM[] = {{1760, 120}, {0, 60}, {1760, 120}, {0, 60}, {1760, 120}, {0, 60}, {2093, 300}, {0, 500}};
+#include "synth.h"
+#include <driver/gptimer.h>
+#include <driver/sdm.h>
+
+// Melodie: {częstotliwość, ms do następnej nuty, barwa}. Nuty wybrzmiewają same (obwiednia), więc się nakładają.
+// Barwy: 0 = dzwonek, 1 = miękki ton, 2 = puknięcie, 3 = niskie „bum”.
+const Note MEL_BOOT[] = {{523, 110, 0}, {659, 110, 0}, {784, 110, 0}, {1047, 900, 0}};  // C–E–G–C
+const uint8_t MEL_BOOT_N = sizeof(MEL_BOOT) / sizeof(Note);
+const Note MEL_ALARM[] = {{880, 160, 0}, {1109, 160, 0}, {1319, 160, 0}, {1760, 420, 0}, {1319, 160, 0}, {1760, 900, 0}};
 const uint8_t MEL_ALARM_N = sizeof(MEL_ALARM) / sizeof(Note);
-const Note MEL_NOTIFY[] = {{1319, 90}, {0, 30}, {1760, 140}};
+const Note MEL_NOTIFY[] = {{988, 120, 1}, {1319, 450, 1}};
 const uint8_t MEL_NOTIFY_N = sizeof(MEL_NOTIFY) / sizeof(Note);
-const Note MEL_DONE[] = {{1047, 150}, {1319, 150}, {1568, 150}, {2093, 350}, {0, 300}};
+const Note MEL_DONE[] = {{784, 150, 0}, {988, 150, 0}, {1175, 150, 0}, {1568, 900, 0}};
 const uint8_t MEL_DONE_N = sizeof(MEL_DONE) / sizeof(Note);
-const Note MEL_CHIME[] = {{1568, 180}, {1175, 260}};
+const Note MEL_CHIME[] = {{1319, 380, 0}, {988, 900, 0}};  // dwa dzwonki, jak „ding–dong”
 const uint8_t MEL_CHIME_N = sizeof(MEL_CHIME) / sizeof(Note);
+
+// ---- wyjście: modulator sigma-delta (SDM) + timer 16 kHz; awaryjnie stary PWM z LEDC ----
+static sdm_channel_handle_t sdm = nullptr;
+static gptimer_handle_t tmr = nullptr;
+static bool useSynth = false;
+static volatile bool running = false;
+static volatile int32_t gain = 0;   // 0..256 (głośność)
+// Poziom spoczynkowy wyjścia. Przy włączonym dźwięku trzymamy środek (0) na stałe, a zmieniamy go
+// bardzo powoli (~130 ms), żeby głośnik nie stukał przy starcie ani przy pierwszym dźwięku.
+static volatile int16_t bias = -128, biasTarget = -128;
+static uint8_t biasDiv = 0;
+
+static bool IRAM_ATTR onSample(gptimer_handle_t, const gptimer_alarm_event_data_t *, void *) {
+  int32_t s = Synth::active() ? (Synth::sample() * gain) >> 16 : 0;  // ±127 przy pełnej głośności
+  if (bias != biasTarget && ++biasDiv >= 16) {
+    biasDiv = 0;
+    bias += bias < biasTarget ? 1 : -1;
+  }
+  int32_t d = bias + s * (bias + 128) / 128;
+  if (d > 127) d = 127;
+  if (d < -128) d = -128;
+  sdm_channel_set_pulse_density(sdm, (int8_t)d);
+  return false;
+}
+
+static void ensureRunning() {
+  if (!useSynth || running) return;
+  running = true;
+  gptimer_start(tmr);
+}
+
+static void updateGain() {
+  float v = cfg.volume / 100.0f;
+  gain = (int32_t)(256 * v * v + 0.5f);
+}
+
+static void hit(uint16_t f, uint8_t patch) {
+  if (f == 0 || cfg.volume == 0) return;
+  if (useSynth) {
+    updateGain();
+    Synth::strike(f, (Synth::Patch)(patch & 3), patch == 2 ? 0.8f : 0.55f);
+    ensureRunning();
+  } else {  // awaryjnie: krótki ton prostokątny
+    ledcChangeFrequency(PIN_SPEAKER, f, 10);
+    float v = cfg.volume / 100.0f;
+    ledcWrite(PIN_SPEAKER, max<uint32_t>(3, 512 * v * v));
+  }
+}
+
+void soundBegin() {
+  Synth::init();
+  sdm_config_t sc = {};
+  sc.gpio_num = PIN_SPEAKER;
+  sc.clk_src = SDM_CLK_SRC_DEFAULT;
+  sc.sample_rate_hz = 1000000;
+  gptimer_config_t tc = {};
+  tc.clk_src = GPTIMER_CLK_SRC_DEFAULT;
+  tc.direction = GPTIMER_COUNT_UP;
+  tc.resolution_hz = 1000000;
+  gptimer_alarm_config_t ac = {};
+  ac.alarm_count = 1000000 / Synth::SR;
+  ac.reload_count = 0;
+  ac.flags.auto_reload_on_alarm = true;
+  gptimer_event_callbacks_t cb = {};
+  cb.on_alarm = onSample;
+  useSynth = sdm_new_channel(&sc, &sdm) == ESP_OK && sdm_channel_enable(sdm) == ESP_OK &&
+             sdm_channel_set_pulse_density(sdm, -128) == ESP_OK && gptimer_new_timer(&tc, &tmr) == ESP_OK &&
+             gptimer_set_alarm_action(tmr, &ac) == ESP_OK && gptimer_register_event_callbacks(tmr, &cb, nullptr) == ESP_OK &&
+             gptimer_enable(tmr) == ESP_OK;
+  if (useSynth) {
+    biasTarget = cfg.volume ? 0 : -128;
+    ensureRunning();
+  } else {
+    ledcAttach(PIN_SPEAKER, 2000, 10);
+    ledcWrite(PIN_SPEAKER, 0);
+  }
+}
 
 static const Note *mel = nullptr;
 static uint8_t melN = 0, melIdx = 0, melRep = 0;
 static uint32_t noteEnd = 0;
 static bool playing = false;
 
-static uint32_t dutyFor() {
-  float v = cfg.volume / 100.0f;
-  uint32_t d = 512 * v * v;
-  return d < 3 ? 3 : d;
-}
-
-static void toneOn(uint16_t f) {
-  if (f == 0 || cfg.volume == 0) {
-    ledcWrite(PIN_SPEAKER, 0);
-    return;
-  }
-  ledcChangeFrequency(PIN_SPEAKER, f, 10);
-  ledcWrite(PIN_SPEAKER, dutyFor());
-}
-
-void soundBegin() {
-  ledcAttach(PIN_SPEAKER, 2000, 10);
-  ledcWrite(PIN_SPEAKER, 0);
-}
-
 void soundStop() {
   playing = false;
   mel = nullptr;
-  ledcWrite(PIN_SPEAKER, 0);
+  if (useSynth)
+    for (int i = 0; i < Synth::NV; i++) Synth::V[i].on = false;
+  else ledcWrite(PIN_SPEAKER, 0);
 }
 
 bool soundBusy() { return playing; }
@@ -49,29 +116,52 @@ void playMelody(const Note *n, uint8_t count, uint8_t repeat) {
   melIdx = 0;
   melRep = repeat;
   playing = true;
-  toneOn(mel[0].f);
+  hit(mel[0].f, mel[0].p);
   noteEnd = millis() + mel[0].ms;
+}
+
+void soundTap() {
+  if (playing) return;  // nie przerywaj melodii
+  static const Note T[] = {{520, 12, 2}};
+  if (useSynth) hit(520, 2);
+  else playMelody(T, 1, 1);
+}
+
+void soundError() {
+  if (playing) return;
+  static const Note E[] = {{392, 140, 3}, {330, 220, 3}};
+  playMelody(E, 2, 1);
 }
 
 static Note single[1];
 void beep(uint16_t f, uint16_t ms) {
-  if (playing && mel != single) return;  // nie przerywaj melodii
-  single[0] = {f, ms};
+  if (playing && mel != single) return;
+  single[0] = {f, ms, 1};
   playMelody(single, 1, 1);
 }
 
 void soundLoop() {
+  if (useSynth) {
+    int16_t t = cfg.volume ? 0 : -128;
+    if (t != biasTarget) biasTarget = t, ensureRunning();
+    if (running && bias == biasTarget && !Synth::active()) {  // cisza: timer stoi, SDM trzyma poziom sam
+      gptimer_stop(tmr);
+      running = false;
+    }
+  }
   if (!playing) return;
   if ((int32_t)(millis() - noteEnd) < 0) return;
   melIdx++;
   if (melIdx >= melN) {
     melIdx = 0;
     if (melRep != 255 && --melRep == 0) {
-      soundStop();
+      playing = false;
+      mel = nullptr;
+      if (!useSynth) ledcWrite(PIN_SPEAKER, 0);
       return;
     }
   }
-  toneOn(mel[melIdx].f);
+  hit(mel[melIdx].f, mel[melIdx].p);
   noteEnd = millis() + mel[melIdx].ms;
 }
 

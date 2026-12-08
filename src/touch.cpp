@@ -133,7 +133,7 @@ static bool waitRaw(uint16_t &rx, uint16_t &ry, uint32_t timeoutMs) {
       if (n >= 8) {
         rx = sx / n;
         ry = sy / n;
-        beep(2600, 40);
+        soundTap();
         return true;
       }
     }

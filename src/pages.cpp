@@ -1471,7 +1471,7 @@ static bool launcherTap(int x, int y) {
     bool en = pageEnabled(i);
     int cnt = 0;
     for (int k = 0; k < P_COUNT; k++) cnt += pageEnabled(k);
-    if (en && cnt <= 1) beep(600, 120);  // ostatni włączony – nie wyłączaj
+    if (en && cnt <= 1) soundError();  // ostatni włączony – nie wyłączaj
     else {
       cfg.pages ^= 1u << i;
       configSave();
@@ -1650,7 +1650,7 @@ static void settingsTap(int x, int y) {
       int cnt = 0;
       for (int k = 0; k < P_COUNT; k++) cnt += pageEnabled(k);
       if (cnt <= 1) {
-        beep(600, 120);
+        soundError();
         return;
       }
     }
@@ -1877,7 +1877,7 @@ static void handleTouch() {
   if (e.type == TE_NONE) return;
   lastInteraction = millis();
   needRedraw = true;
-  if (cfg.touchBeep && !isNight()) beep(2400, 12);
+  if (cfg.touchBeep && !isNight()) soundTap();
   if (alarmOn) {
     stopAlarm();
     return;

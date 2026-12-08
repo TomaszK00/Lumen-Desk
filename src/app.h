@@ -6,7 +6,7 @@
 #include <ArduinoJson.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "2.5.1"
+#define FW_VERSION "2.6.0"
 #define FW_NAME "Lumen Desk"
 
 // ---------- Piny NM-CYD-C5 ----------
@@ -284,6 +284,7 @@ void touchCalibrate();
 struct Note {
   uint16_t f;
   uint16_t ms;
+  uint8_t p;  // barwa: 0 dzwonek, 1 miękki ton, 2 puknięcie, 3 niskie „bum”
 };
 void soundBegin();
 void soundLoop();
@@ -291,6 +292,10 @@ void beep(uint16_t f = 2200, uint16_t ms = 30);
 void playMelody(const Note *n, uint8_t count, uint8_t repeat = 1);
 void soundStop();
 bool soundBusy();
+void soundTap();    // „tuk” przy dotknięciu
+void soundError();  // łagodna odmowa
+extern const Note MEL_BOOT[];
+extern const uint8_t MEL_BOOT_N;
 extern const Note MEL_ALARM[];
 extern const uint8_t MEL_ALARM_N;
 extern const Note MEL_NOTIFY[];

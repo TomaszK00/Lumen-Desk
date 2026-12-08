@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.0
+- New, softer sounds: a small 4-voice synthesizer (sine tones with natural decay) played through the ESP32-C5 sigma-delta modulator instead of a square-wave PWM beep
+- Touch is now a short wooden "tock" instead of a beep; new start-up chime (C–E–G–C), a "ding-dong" hourly chime, a gentler notification, timer and alarm, and a soft "bump" when an action is not allowed
+- Slow fade-in of the speaker output at start-up to avoid a pop; falls back to the old PWM beep if the sigma-delta peripheral is unavailable
+
 ## 2.5.1
 - Fix ESP32-C5 builds by decoding photos through JPEGDEC's file callbacks instead of the unavailable `open(File&)` overload
 
