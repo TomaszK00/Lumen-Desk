@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>A beautiful, open-source smart desk display for the ESP32-C5 2.8" touch board.</b><br>
-  Clock · Weather · Forecast · Crypto · Stocks · Exchange rates · PC monitor · Timer · Photo album
+  Clock · Alarms · Weather · Forecast · Crypto · Stocks · Exchange rates · PC monitor · Timer · Photo album
 </p>
 
 <p align="center">
@@ -32,18 +32,23 @@
 - **Dual-band Wi-Fi 6**: the board joins 2.4 GHz or 5 GHz networks. A built-in **service hotspot** keeps the web panel reachable on office and hotel networks that isolate devices from each other.
 - **Web panel** in English and Polish: settings, a live screen preview, photo upload (resized in the browser), OTA updates, screenshots and settings backup/restore.
 - **Automation-friendly**: a REST API for notifications and page control (works with Home Assistant), plus a PC monitor script.
-- **Extras**: up to 5 alarms (every day, chosen weekdays or one-time), an hourly chime, night mode, 6 colour themes, RGB LED effects and touch or swipe navigation.
+- **Alarms**: up to 5, each ringing every day, on chosen weekdays or just once, with a name and a "next alarm in…" countdown. Set them on the device or in the web panel.
+- **Settings on the device**: tap a menu icon to turn a screen on or off, hold it for that screen's settings; separate **Display** (brightness, theme, night mode and hours) and **Sound** (volume, sound style, touch sound, hourly chime) tiles.
+- **Pleasant sounds**: soft, fading tones instead of beeps: a short "tock" on touch, a chime at start-up and on the hour. A *Synthesizer* style with sine-wave bells is available as an option.
+- **Extras**: night mode, 6 colour themes, RGB LED effects and touch or swipe navigation.
 
 ## 📸 Screens
 
 | | | |
 |:-:|:-:|:-:|
-| <img src="docs/images/clock.png" width="260"><br>Clock | <img src="docs/images/analog.png" width="260"><br>Analog clock | <img src="docs/images/weather.png" width="260"><br>Weather |
-| <img src="docs/images/forecast.png" width="260"><br>Forecast | <img src="docs/images/crypto.png" width="260"><br>Crypto | <img src="docs/images/stocks.png" width="260"><br>Stocks |
-| <img src="docs/images/currencies.png" width="260"><br>Exchange rates | <img src="docs/images/stocks-list.png" width="260"><br>Ticker list mode | <img src="docs/images/clock-details.png" width="260"><br>Clock with weather details |
-| <img src="docs/images/pc-monitor.png" width="260"><br>PC monitor | <img src="docs/images/timer.png" width="260"><br>Timer / Pomodoro | <img src="docs/images/countdown.png" width="260"><br>Countdown |
-| <img src="docs/images/wifi-scanner.png" width="260"><br>Wi-Fi scanner | <img src="docs/images/system.png" width="260"><br>System | <img src="docs/images/menu.png" width="260"><br>Menu |
-| <img src="docs/images/screen-settings.png" width="260"><br>Screen settings | <img src="docs/images/notification.png" width="260"><br>Notification | <img src="docs/images/wifi-setup.png" width="260"><br>First-time setup |
+| <img src="docs/images/clock.png" width="260"><br>Clock | <img src="docs/images/clock-dial.png" width="260"><br>Clock – analog dial | <img src="docs/images/alarms.png" width="260"><br>Alarms |
+| <img src="docs/images/alarm-edit.png" width="260"><br>Alarm editor | <img src="docs/images/weather.png" width="260"><br>Weather | <img src="docs/images/forecast.png" width="260"><br>Forecast |
+| <img src="docs/images/crypto.png" width="260"><br>Crypto | <img src="docs/images/stocks.png" width="260"><br>Stocks | <img src="docs/images/currencies.png" width="260"><br>Exchange rates |
+| <img src="docs/images/stocks-list.png" width="260"><br>Ticker list mode | <img src="docs/images/clock-details.png" width="260"><br>Clock with weather details | <img src="docs/images/pc-monitor.png" width="260"><br>PC monitor |
+| <img src="docs/images/timer.png" width="260"><br>Timer / Pomodoro | <img src="docs/images/countdown.png" width="260"><br>Countdown | <img src="docs/images/wifi-scanner.png" width="260"><br>Wi-Fi scanner |
+| <img src="docs/images/system.png" width="260"><br>System | <img src="docs/images/menu.png" width="260"><br>Menu | <img src="docs/images/screen-settings.png" width="260"><br>Screen settings |
+| <img src="docs/images/display-settings.png" width="260"><br>Display settings | <img src="docs/images/sound-settings.png" width="260"><br>Sound settings | <img src="docs/images/alarm.png" width="260"><br>Ringing alarm |
+| <img src="docs/images/notification.png" width="260"><br>Notification | <img src="docs/images/wifi-setup.png" width="260"><br>First-time setup | <img src="docs/images/boot.png" width="260"><br>Boot screen |
 
 ## 🧩 Hardware
 
@@ -90,17 +95,18 @@ Later updates can be installed over the air: open the web panel, go to **Tools �
 
 1. **Touch calibration**: tap the four targets.
 2. **Wi-Fi**: the screen shows a `LumenDesk-XXXX` network and a QR code. Connect your phone, open `http://192.168.4.1`, choose a language and your network.
-3. **Web panel**: open `http://lumendesk.local` (or the IP shown on the *System* page, which also has a QR code) and set your city, pages, tickers, alarm and more.
+3. **Web panel**: open `http://lumendesk.local` (or the IP shown on the *System* page, which also has a QR code) and set your city, pages, tickers, alarms and more.
 
 ## 👆 Controls
 
 | Action | Result |
 |---|---|
 | Swipe left / right, or tap the screen edges | Next / previous page |
-| Press and hold (~1 s) | Menu: pages, brightness, auto-rotate, hotspot |
+| Press and hold (~1 s) | Menu: screens, Display and Sound settings, auto-rotate, hotspot |
 | In the menu: tap / hold an icon | Turn that screen on or off / open its settings |
 | In the menu: Display / Sound tiles | Brightness, theme, night mode, volume, sounds |
 | Tap the centre | Page action: next ticker or photo, refresh, rescan |
+| On *Alarms*: tap an alarm / its switch | Edit it / turn it on or off |
 | Press and hold the Wi-Fi card on *System* | Service hotspot details and on/off |
 | **BOOT** short / long press | Next page / menu |
 | Hold **BOOT** while powering on | Touch calibration |
@@ -143,7 +149,8 @@ src/net.cpp        Wi-Fi 2.4/5 GHz, setup portal, service hotspot, NTP, data fet
 src/web.cpp        web server, REST API, OTA, photo upload, screenshot
 src/webpage.h      web panel (HTML/JS, EN + PL)
 src/touch.cpp      XPT2046 driver, gestures, calibration
-src/sound.cpp      melodies and the RGB LED
+src/sound.cpp      sounds (LEDC tones with envelopes, optional synthesizer) and the RGB LED
+src/synth.h        small 4-voice sine synthesizer
 src/config.cpp     settings (LittleFS) and translations
 tools/             font generator, PC monitor script
 ```

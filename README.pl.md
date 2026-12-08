@@ -31,9 +31,21 @@
 - **Bez kluczy API**: pogoda z Open-Meteo, kryptowaluty z CoinGecko, spółki z Yahoo Finance, kursy walut z EBC (przez Frankfurter).
 - **Dwupasmowe Wi-Fi 6** (2.4 i 5 GHz). Wbudowany **hotspot serwisowy** pozwala dostać się do panelu w sieciach firmowych i hotelowych, które izolują urządzenia od siebie.
 - **Panel WWW** po polsku i angielsku: ustawienia, podgląd ekranu na żywo, wgrywanie zdjęć, aktualizacja OTA, kopia zapasowa i przywracanie ustawień.
+- **Alarmy**: do 5, każdy codziennie, w wybrane dni tygodnia albo jednorazowo, z nazwą i odliczaniem „następny za…”. Ustawisz je na urządzeniu i w panelu WWW.
+- **Ustawienia na urządzeniu**: dotknięcie ikony w menu włącza lub wyłącza ekran, przytrzymanie otwiera jego ustawienia; osobne kafelki **Ekran** (jasność, motyw, tryb nocny i jego godziny) i **Dźwięk** (głośność, rodzaj dźwięków, dźwięk dotyku, sygnał co godzinę).
+- **Przyjemne dźwięki**: łagodne, wygasające tony zamiast pisku: krótkie „tuk” przy dotyku, dzwonek na start i o pełnej godzinie. Opcjonalnie tryb *Syntezator* z sinusowymi dzwonkami.
 - **API REST** do powiadomień i sterowania (np. z Home Assistant) oraz skrypt monitora PC.
 
 <p align="center"><img src="docs/images/pl/screens.png" width="90%" alt="Ekrany"></p>
+
+<p align="center">
+  <img src="docs/images/pl/alarms.png" width="30%" alt="Alarmy">
+  <img src="docs/images/pl/alarm-edit.png" width="30%" alt="Edycja alarmu">
+  <img src="docs/images/pl/menu.png" width="30%" alt="Menu"><br>
+  <img src="docs/images/pl/display-settings.png" width="30%" alt="Ustawienia ekranu">
+  <img src="docs/images/pl/sound-settings.png" width="30%" alt="Ustawienia dźwięku">
+  <img src="docs/images/pl/screen-settings.png" width="30%" alt="Ustawienia kryptowalut">
+</p>
 
 ## 🚀 Instalacja
 
@@ -64,10 +76,11 @@ Kolejne wersje wgrasz bez kabla: w panelu WWW wejdź w **Narzędzia → Aktualiz
 | Gest | Działanie |
 |---|---|
 | Przesunięcie w lewo/prawo lub dotknięcie krawędzi | następna/poprzednia strona |
-| Przytrzymanie (~1 s) | menu: strony, jasność, auto-przełączanie, hotspot |
+| Przytrzymanie (~1 s) | menu: ekrany, ustawienia Ekranu i Dźwięku, auto-przełączanie, hotspot |
 | W menu: dotknięcie / przytrzymanie ikony | włączenie/wyłączenie ekranu / jego ustawienia |
 | W menu: kafelki Ekran / Dźwięk | jasność, motyw, tryb nocny, głośność, dźwięki |
 | Dotknięcie środka | akcja strony (następna pozycja, zdjęcie, odświeżenie) |
+| Na ekranie *Alarmy*: dotknięcie alarmu / przełącznika | edycja / włączenie lub wyłączenie |
 | **BOOT** krótko / długo | następna strona / menu |
 | **BOOT** przy włączaniu | kalibracja dotyku |
 
