@@ -80,7 +80,9 @@ void status(const char *icon, const char *title, const char *sub) {
     rx = text(F13B, b, rx, 20, TH.text, AL_R) - textW(F13B, b) - 8;
   }
   bool on = WiFi.status() == WL_CONNECTED;
-  text(I16, IC_WIFI, rx, 22, on ? TH.text3 : TH.bad, AL_R);
+  int wx = text(I16, IC_WIFI, rx, 22, on ? TH.text3 : TH.bad, AL_R);
+  if (svcApOn) text(I16, IC_RADIO, rx - textW(I16, IC_WIFI) - 6, 22, TH.accent, AL_R);  // hotspot włączony
+  (void)wx;
 }
 
 void pill(int x, int y, int w, int h, uint16_t c, uint8_t a) { rrect(x, y, w, h, h / 2, c, a); }

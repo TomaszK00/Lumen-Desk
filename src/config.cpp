@@ -52,6 +52,7 @@ void configToJson(JsonDocument &d, bool withSecrets) {
   d["groupMask"] = cfg.groupMask;
   d["cryptoRefresh"] = cfg.cryptoRefresh;
   d["fxRefresh"] = cfg.fxRefresh;
+  d["fxDays"] = cfg.fxDays;
   d["cryptoChart"] = cfg.cryptoChart;
   d["cgKey"] = cfg.cgKey;
   d["tickerMode"] = cfg.tickerMode;
@@ -134,6 +135,8 @@ void configFromJson(JsonVariantConst d) {
   if (cfg.stocksRange > 2) cfg.stocksRange = 0;
   get(d, "cryptoRefresh", cfg.cryptoRefresh);
   get(d, "fxRefresh", cfg.fxRefresh);
+  get(d, "fxDays", cfg.fxDays);
+  if (cfg.fxDays != 7 && cfg.fxDays != 90) cfg.fxDays = 30;
   get(d, "cryptoChart", cfg.cryptoChart);
   get(d, "cgKey", cfg.cgKey);
   get(d, "tickerMode", cfg.tickerMode);
@@ -176,6 +179,7 @@ void configFromJson(JsonVariantConst d) {
   if (cfg.pomoBreak < 1) cfg.pomoBreak = 5;
   if (cfg.pages == 0) cfg.pages = 1;
   cfg.hostname.trim();
+  if (cfg.hostname == "smalltv") cfg.hostname = "lumendesk";  // nazwa z wersji 1.x
   if (!cfg.hostname.length()) cfg.hostname = "lumendesk";
 }
 

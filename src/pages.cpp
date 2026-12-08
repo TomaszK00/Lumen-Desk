@@ -330,6 +330,10 @@ static void drawClock() {
   bool on = WiFi.status() == WL_CONNECTED;
   text(I16, IC_WIFI, 304, 33, on ? TH.text3 : TH.bad, AL_R);
   int rx = 284;
+  if (svcApOn) {  // hotspot włączony – ikona obok Wi-Fi
+    text(I16, IC_RADIO, rx, 33, TH.accent, AL_R);
+    rx -= 22;
+  }
   if (cfg.alarmOn) {
     text(I16, IC_ALARM, rx, 33, TH.text3, AL_R);
     rx -= 22;
@@ -1329,8 +1333,11 @@ static void drawSystem() {
   UI::card(10, 32, 200, 96);
   text(I16, IC_WIFI, 20, 54, TH.accent);
   String ss = apMode ? apSsid : WiFi.SSID();
-  while (ss.length() > 2 && textW(F16, ss.c_str()) > 150) ss.remove(ss.length() - 1);
+  while (ss.length() > 2 && textW(F16, ss.c_str()) > 118) ss.remove(ss.length() - 1);
   text(F16, ss.c_str(), 42, 52, TH.text);
+  // przycisk hotspotu obok Wi-Fi (dotknij)
+  UI::pill(166, 39, 38, 20, svcApOn ? TH.accent : TH.stroke, svcApOn ? 255 : 36);
+  iconC(I16, IC_RADIO, 185, 49, svcApOn ? TH.bg0 : TH.text2);
   snprintf(b, sizeof(b), "%d dBm  ·  %s %d  ·  %s", WiFi.RSSI(), tr("kanał", "ch"), WiFi.channel(), bandName());
   text(F11, b, 20, 69, TH.text2);
   String ip = ipString();
@@ -1722,7 +1729,7 @@ static void handleTouch() {
   }
   if (e.type != TE_TAP) return;
   if (curPage == P_TIMER && timerTap(e.x, e.y)) return;
-  if (curPage == P_SYSTEM && in(e.x, e.y, 10, 108, 200, 26)) {  // link „Hotspot serwisowy”
+  if (curPage == P_SYSTEM && (in(e.x, e.y, 10, 108, 200, 26) || in(e.x, e.y, 156, 32, 54, 34))) {  // hotspot: link lub przycisk
     showApInfo = true;
     transDir = 2;
     return;

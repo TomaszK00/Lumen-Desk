@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.0
+- Web panel: crypto, stocks and currencies share one layout (selected, popular, search, then currency, refresh, chart and items per screen in one row)
+- Currencies: add any ECB currency by code, reorder the selection, and choose a 7, 30 or 90-day chart
+- Service hotspot: an icon next to Wi-Fi in the status bar while it is on, and a hotspot button next to the network name on the System page
+- Settings from version 1.x: the old network name `smalltv` is changed to `lumendesk` automatically
+
 ## 2.3.0
 - Settings **backup and restore** (Tools → Settings backup, `GET /api/backup`, `POST /api/restore`)
 - Items per screen (1–4) set **separately** for crypto, stocks and currencies, with new 2- and 3-item layouts

@@ -346,11 +346,16 @@ static bool fetchCrypto() {
 
 static bool fetchFx() {
   if (!timeValid()) return false;
-  time_t st = time(nullptr) - 45 * 86400;
+  int days = cfg.fxDays == 7 || cfg.fxDays == 90 ? cfg.fxDays : 30;
+  time_t now = time(nullptr);
+  time_t st = now - (time_t)(days + 6) * 86400;  // zapas na weekendy i święta
+  time_t cut = now - (time_t)days * 86400;
   struct tm tmv;
+  char ds[12], cs[12];
   localtime_r(&st, &tmv);
-  char ds[12];
   strftime(ds, sizeof(ds), "%Y-%m-%d", &tmv);
+  localtime_r(&cut, &tmv);
+  strftime(cs, sizeof(cs), "%Y-%m-%d", &tmv);
   String syms = cfg.fxSymbols;
   syms.replace(" ", "");
   syms.toUpperCase();
@@ -366,7 +371,6 @@ static bool fetchFx() {
   }
   static FxData f;
   f = FxData();
-  // lista symboli
   int start = 0;
   while (start < (int)syms.length() && f.n < MAX_TICK) {
     int comma = syms.indexOf(',', start);
@@ -375,22 +379,28 @@ static bool fetchFx() {
     start = comma + 1;
     if (s.length() == 3 && s != base) strlcpy(f.sym[f.n++], s.c_str(), 4);
   }
+  // wszystkie notowania z zakresu, potem zmniejszenie do maks. 40 punktów
+  static float tmp[MAX_TICK][80];
+  int cnt = 0;
   JsonObject rates = d["rates"];
-  int total = rates.size(), idx = 0, skip = max(0, total - 40);
-  f.histN = 0;
   for (JsonPair p : rates) {
-    if (idx++ < skip) continue;
-    for (int i = 0; i < f.n; i++) f.hist[i][f.histN] = p.value()[f.sym[i]] | 0.0f;
+    if (strcmp(p.key().c_str(), cs) < 0 && rates.size() > 2) continue;  // przed początkiem zakresu
+    if (cnt >= 80) break;
+    for (int i = 0; i < f.n; i++) tmp[i][cnt] = p.value()[f.sym[i]] | 0.0f;
     strlcpy(f.date, p.key().c_str(), sizeof(f.date));
-    f.histN++;
+    cnt++;
   }
-  if (f.histN < 1) return false;
+  if (cnt < 1) return false;
+  int target = min(40, cnt);
+  for (int i = 0; i < f.n; i++)
+    for (int k = 0; k < target; k++) f.hist[i][k] = tmp[i][target > 1 ? (long)k * (cnt - 1) / (target - 1) : 0];
+  f.histN = target;
   for (int i = 0; i < f.n; i++) {
-    f.rate[i] = f.hist[i][f.histN - 1];
-    f.prev[i] = f.histN > 1 ? f.hist[i][f.histN - 2] : f.rate[i];
+    f.rate[i] = tmp[i][cnt - 1];
+    f.prev[i] = cnt > 1 ? tmp[i][cnt - 2] : f.rate[i];
   }
   f.valid = true;
-  f.updated = time(nullptr);
+  f.updated = now;
   DATA_LOCK();
   fx = f;
   DATA_UNLOCK();
