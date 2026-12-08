@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.0
+- Settings **backup and restore** (Tools → Settings backup, `GET /api/backup`, `POST /api/restore`)
+- Items per screen (1–4) set **separately** for crypto, stocks and currencies, with new 2- and 3-item layouts
+- Carousel: its own step interval in seconds
+- System: a tappable "Service hotspot" link with its status
+- Web panel: navigation in the header row, a smaller and smoother live preview
+- The first-time setup page defaults to English
+
 ## 2.2.0
 - New **Stocks** screen (Yahoo Finance, no key): US stocks, Warsaw (.WA), London (.L) and indices; 1D / 5D / 1M charts; shows when the market is closed
 - **Carousel**: linked screens (e.g. crypto + stocks + currencies) cycle together in a loop, even with auto-rotation off

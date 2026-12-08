@@ -643,17 +643,27 @@ static void drawForecast() {
 // ======================================================================
 //  Notowania (krypto + waluty)
 // ======================================================================
+static int perFor(uint8_t page) {
+  return constrain(page == P_CRYPTO ? cfg.cryptoPer : page == P_STOCKS ? cfg.stocksPer : cfg.fxPer, 1, 4);
+}
+// czas jednego kroku notowań: w karuzeli z własnym czasem – czas karuzeli
+static uint32_t stepMs(uint8_t page) {
+  bool carousel = groupCount() > 1 && inGroup(page);
+  return (carousel && cfg.groupSec ? cfg.groupSec : cfg.tickerSec) * 1000UL;
+}
+
 static int tickCount(uint8_t page) {
   int n;
   DATA_LOCK();
   n = page == P_CRYPTO ? crypto.n : page == P_STOCKS ? stocks.n : fx.n;
   DATA_UNLOCK();
   if (n <= 0) return 1;
-  return cfg.tickerMode == 1 ? n : (n + 3) / 4;
+  int per = perFor(page);
+  return per == 1 ? n : (n + per - 1) / per;
 }
 
 static void tickAdvance(uint8_t page, bool force) {
-  if (force || millis() - tickAt > cfg.tickerSec * 1000UL) {
+  if (force || millis() - tickAt > stepMs(page)) {
     int c = tickCount(page);
     int old = tickIdx;
     tickIdx = (tickIdx + 1) % max(1, c);
@@ -725,16 +735,38 @@ static void tickerHero(bool isFx, const char *sym, const char *name, const char 
 
 static void tickerRow(int y, int rh, bool isFx, const char *sym, const char *name, const char *priceStr, float ch, const float *sp, int spN) {
   UI::card(10, y, 300, rh - 5, 12);
-  int my = y + (rh - 5) / 2;
-  if (isFx) UI::flagBadge(30, my, 13, sym);
-  else UI::coinBadge(30, my, 13, sym);
-  text(F16, sym, 50, my - 1, TH.text);
-  text(F11, name, 50, my + 13, TH.text3);
-  if (spN > 1) chart(sp, spN, 140, my - 12, 64, 24, sp[spN - 1] >= sp[0] ? TH.good : TH.bad, true, 1.6f);
-  UI::price(F13B, priceStr, 302, my - 1, TH.text, AL_R);
+  int h = rh - 5, my = y + h / 2;
   char b[16];
   snprintf(b, sizeof(b), "%+.2f%%", ch);
-  text(F11, b, 302, my + 13, ch >= 0 ? TH.good : TH.bad, AL_R);
+  uint16_t cc = ch >= 0 ? TH.good : TH.bad;
+  if (h >= 80) {  // 2 pozycje: duży wiersz z szerokim wykresem
+    if (isFx) UI::flagBadge(34, y + 26, 17, sym);
+    else UI::coinBadge(34, y + 26, 17, sym);
+    text(F20, sym, 60, y + 25, TH.text);
+    text(F11, name, 61, y + 40, TH.text3);
+    UI::price(F26, priceStr, 300, y + 30, TH.text, AL_R);
+    int pw = textW(F13B, b) + 34;
+    UI::pill(300 - pw, y + 37, pw, 20, cc, 45);
+    iconC(I16, ch >= 0 ? IC_TRENDUP : IC_TRENDDOWN, 300 - pw + 14, y + 47, cc);
+    text(F13B, b, 300 - 8, y + 52, cc, AL_R);
+    if (spN > 1) chart(sp, spN, 20, y + 60, 280, h - 66, cc, true, 1.8f);
+  } else if (h >= 56) {  // 3 pozycje
+    if (isFx) UI::flagBadge(32, my, 15, sym);
+    else UI::coinBadge(32, my, 15, sym);
+    text(F20, sym, 56, my + 1, TH.text);
+    text(F11, name, 57, my + 16, TH.text3);
+    if (spN > 1) chart(sp, spN, 150, my - 16, 64, 32, cc, true, 1.8f);
+    UI::price(F16, priceStr, 302, my + 1, TH.text, AL_R);
+    text(F13B, b, 302, my + 18, cc, AL_R);
+  } else {  // 4 pozycje
+    if (isFx) UI::flagBadge(30, my, 13, sym);
+    else UI::coinBadge(30, my, 13, sym);
+    text(F16, sym, 50, my - 1, TH.text);
+    text(F11, name, 50, my + 13, TH.text3);
+    if (spN > 1) chart(sp, spN, 140, my - 12, 64, 24, cc, true, 1.6f);
+    UI::price(F13B, priceStr, 302, my - 1, TH.text, AL_R);
+    text(F11, b, 302, my + 13, cc, AL_R);
+  }
 }
 
 static void drawCrypto() {
@@ -754,7 +786,7 @@ static void drawCrypto() {
   bool d7 = cfg.cryptoChart == 1;
   bool suffix;
   const char *cs = ccySym(vs, suffix);
-  if (cfg.tickerMode == 1) {
+  if (perFor(P_CRYPTO) == 1) {
     int i = tickIdx % c.n;
     Coin &k = c.c[i];
     char sub[12];
@@ -776,9 +808,9 @@ static void drawCrypto() {
     UI::dots(c.n, i, 238, TH.accent2);
     return;
   }
-  int pages = (c.n + 3) / 4, pg = tickIdx % pages;
+  int per = perFor(P_CRYPTO), pages = (c.n + per - 1) / per, pg = tickIdx % pages;
   UI::status(IC_BITCOIN, tr("Kryptowaluty", "Crypto"), VS.c_str());
-  int first = pg * 4, cnt = min(4, c.n - first), top = 34, rh = min(50, (230 - top) / cnt);
+  int first = pg * per, cnt = min(per, c.n - first), top = 34, rh = (232 - top) / per;
   for (int j = 0; j < cnt; j++) {
     Coin &k = c.c[first + j];
     char p[32];
@@ -809,7 +841,7 @@ static void drawStocks() {
     if (!strcmp(c, "PLN")) return "zł";
     return c;
   };
-  if (cfg.tickerMode == 1) {
+  if (perFor(P_STOCKS) == 1) {
     int i = tickIdx % d.n;
     Stock &k = d.st[i];
     char sub[12];
@@ -828,9 +860,9 @@ static void drawStocks() {
     UI::dots(d.n, i, 238, TH.accent2);
     return;
   }
-  int pages = (d.n + 3) / 4, pg = tickIdx % pages;
+  int per = perFor(P_STOCKS), pages = (d.n + per - 1) / per, pg = tickIdx % pages;
   UI::status(IC_TRENDUP, tr("Spółki", "Stocks"), rl);
-  int first = pg * 4, cnt = min(4, d.n - first), top = 34, rh = min(50, (230 - top) / cnt);
+  int first = pg * per, cnt = min(per, d.n - first), top = 34, rh = (232 - top) / per;
   for (int j = 0; j < cnt; j++) {
     Stock &k = d.st[first + j];
     char p[32];
@@ -858,7 +890,7 @@ static void drawFx() {
   snprintf(sub, sizeof(sub), "1 %s =", base.c_str());
   snprintf(note, sizeof(note), "%s %.2s.%.2s", tr("EBC", "ECB"), f.date + 8, f.date + 5);
   UI::status(IC_BANKNOTE, tr("Kursy walut", "Exchange rates"), sub);
-  if (cfg.tickerMode == 1) {
+  if (perFor(P_FX) == 1) {
     int i = tickIdx % f.n;
     float ch = f.prev[i] ? (f.rate[i] / f.prev[i] - 1) * 100 : 0;
     float hi = f.hist[i][0], lo = f.hist[i][0];
@@ -874,8 +906,8 @@ static void drawFx() {
     UI::dots(f.n, i, 238, TH.accent2);
     return;
   }
-  int pages = (f.n + 3) / 4, pg = tickIdx % pages;
-  int first = pg * 4, cnt = min(4, f.n - first), top = 34, rh = min(50, (230 - top) / cnt);
+  int per = perFor(P_FX), pages = (f.n + per - 1) / per, pg = tickIdx % pages;
+  int first = pg * per, cnt = min(per, f.n - first), top = 34, rh = (232 - top) / per;
   for (int j = 0; j < cnt; j++) {
     int i = first + j;
     float ch = f.prev[i] ? (f.rate[i] / f.prev[i] - 1) * 100 : 0;
@@ -1305,11 +1337,15 @@ static void drawSystem() {
   text(F20, ip.c_str(), 20, 94, TH.accent);
   snprintf(b, sizeof(b), "%s.local", cfg.hostname.c_str());
   text(F11, b, 20, 109, TH.text3);
-  rect(20, 114, 180, 1, TH.stroke, 16);
-  const char *hint = svcApOn ? tr("Hotspot wł. – przytrzymaj", "Hotspot on – hold")
-                             : tr("Przytrzymaj: hotspot", "Hold: service hotspot");
-  iconC(I16, IC_WIFI, 27, 121, svcApOn ? TH.accent : TH.text3);
-  text(F11, hint, 40, 125, svcApOn ? TH.accent : TH.text3);
+  // link do hotspotu: ikona + nazwa + stan + strzałka (dotknij)
+  rect(20, 113, 180, 1, TH.stroke, 16);
+  circle(28, 121, 7, svcApOn ? TH.accent : TH.stroke, svcApOn ? 255 : 40);
+  iconC(I16, IC_RADIO, 28, 121, svcApOn ? TH.bg0 : TH.text2);
+  text(F11, tr("Hotspot serwisowy", "Service hotspot"), 41, 125, TH.text);
+  const char *st = svcApOn ? tr("wł.", "on") : tr("wył.", "off");
+  line(195, 117, 199, 121, 1.4f, TH.text2);  // strzałka ›
+  line(199, 121, 195, 125, 1.4f, TH.text2);
+  text(F11, st, 189, 125, svcApOn ? TH.good : TH.text3, AL_R);
 
   UI::card(10, 134, 200, 98);
   uint32_t up = millis() / 1000;
@@ -1686,6 +1722,11 @@ static void handleTouch() {
   }
   if (e.type != TE_TAP) return;
   if (curPage == P_TIMER && timerTap(e.x, e.y)) return;
+  if (curPage == P_SYSTEM && in(e.x, e.y, 10, 108, 200, 26)) {  // link „Hotspot serwisowy”
+    showApInfo = true;
+    transDir = 2;
+    return;
+  }
   if (e.x < 90) nextPage(-1);
   else if (e.x > 230) nextPage(1);
   else {
@@ -1772,8 +1813,9 @@ void pagesLoop() {
   bool busy = launcherOpen || showApInfo || notifOn || alarmOn || apMode || (curPage == P_TIMER && tmRunning);
   uint32_t pageMs = cfg.pageInterval * 1000UL;
   bool ticker = curPage == P_CRYPTO || curPage == P_FX || curPage == P_STOCKS;
-  if (ticker) pageMs = max(pageMs, (uint32_t)(tickCount(curPage) * cfg.tickerSec * 1000UL));
   bool carousel = groupCount() > 1 && inGroup(curPage);
+  if (carousel && cfg.groupSec) pageMs = cfg.groupSec * 1000UL;  // własny czas kroku karuzeli
+  if (ticker) pageMs = ticker && carousel && cfg.groupSec ? tickCount(curPage) * stepMs(curPage) : max(pageMs, (uint32_t)(tickCount(curPage) * stepMs(curPage)));
   uint32_t idle = carousel ? 10000 : 30000;  // w karuzeli rusza szybciej po dotknięciu
   if ((cfg.autoRotate || carousel) && !busy && millis() - lastInteraction > idle && millis() - pageShownAt > pageMs) autoNext();
 

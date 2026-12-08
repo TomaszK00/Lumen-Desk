@@ -29,7 +29,7 @@
 - **Zegar z wyborem informacji o pogodzie**: odczuwalna, wilgotność, wiatr, ciśnienie, AQI, UV, wschód/zachód, szansa opadów.
 - **Bez kluczy API**: pogoda z Open-Meteo, kryptowaluty z CoinGecko, spółki z Yahoo Finance, kursy walut z EBC (przez Frankfurter).
 - **Dwupasmowe Wi-Fi 6** (2.4 i 5 GHz). Wbudowany **hotspot serwisowy** pozwala dostać się do panelu w sieciach firmowych i hotelowych, które izolują urządzenia od siebie.
-- **Panel WWW** po polsku i angielsku: ustawienia, podgląd ekranu na żywo, wgrywanie zdjęć, aktualizacja OTA.
+- **Panel WWW** po polsku i angielsku: ustawienia, podgląd ekranu na żywo, wgrywanie zdjęć, aktualizacja OTA, kopia zapasowa i przywracanie ustawień.
 - **API REST** do powiadomień i sterowania (np. z Home Assistant) oraz skrypt monitora PC.
 
 <p align="center"><img src="docs/images/pl/screens.png" width="90%" alt="Ekrany"></p>

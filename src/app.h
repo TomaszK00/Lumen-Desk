@@ -6,7 +6,7 @@
 #include <ArduinoJson.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "2.2.0"
+#define FW_VERSION "2.3.0"
 #define FW_NAME "Lumen Desk"
 
 // ---------- Piny NM-CYD-C5 ----------
@@ -98,12 +98,15 @@ struct Config {
   uint16_t clockInfo = 0x23;  // max/min + odczuwalna + AQI
   // Karuzela – powiązane ekrany przewijane razem
   bool groupOn = false;
+  uint16_t groupSec = 0;  // co ile sekund krok karuzeli (0 = jak zwykłe strony)
   uint32_t groupMask = (1u << 4) | (1u << 12) | (1u << 5);  // krypto + spółki + waluty
   uint8_t cryptoRefresh = 5;  // minuty
   uint16_t fxRefresh = 60;    // minuty (EBC publikuje kursy raz dziennie)
   uint8_t cryptoChart = 0;    // 0 = 24 h, 1 = 7 dni
   String cgKey = "";          // opcjonalny klucz CoinGecko (Demo API)
   uint8_t tickerMode = 1;     // 0 = lista (do 4 na ekranie), 1 = jedna pozycja na ekranie (widok wyróżniony)
+  // pozycji na ekranie (1 = duży widok, 2–4 = lista) – osobno dla każdego ekranu notowań
+  uint8_t cryptoPer = 1, stocksPer = 1, fxPer = 1;
   uint8_t tickerSec = 6;      // czas na jedną pozycję / stronę listy
   // Odliczanie
   String cdLabel = "";  // puste = „Wigilia” / „Christmas Eve”

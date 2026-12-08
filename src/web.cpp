@@ -76,6 +76,30 @@ static void handlePostConfig() {
   if (reboot) scheduleReboot();
 }
 
+static void handleBackup() {
+  JsonDocument d;
+  configToJson(d, true);
+  d["_app"] = "Lumen Desk";
+  d["_version"] = FW_VERSION;
+  String s;
+  serializeJsonPretty(d, s);
+  server.sendHeader("Content-Disposition", "attachment; filename=\"lumen-desk-settings.json\"");
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", s);
+}
+
+static void handleRestore() {
+  JsonDocument d;
+  if (deserializeJson(d, server.arg("plain")) || d["_app"] != "Lumen Desk") {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"not a Lumen Desk backup\"}");
+    return;
+  }
+  configFromJson(d.as<JsonVariantConst>());
+  configSave();
+  ok();
+  scheduleReboot();
+}
+
 static void handleStatus() {
   JsonDocument d;
   d["fw"] = FW_VERSION;
@@ -365,6 +389,8 @@ void webBegin() {
   server.on("/api/config", HTTP_GET, handleGetConfig);
   server.on("/api/config", HTTP_POST, handlePostConfig);
   server.on("/api/status", HTTP_GET, handleStatus);
+  server.on("/api/backup", HTTP_GET, handleBackup);
+  server.on("/api/restore", HTTP_POST, handleRestore);
   server.on("/api/scan", HTTP_GET, handleScan);
   server.on("/api/page", handlePage);
   server.on("/api/notify", handleNotify);

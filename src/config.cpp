@@ -48,12 +48,16 @@ void configToJson(JsonDocument &d, bool withSecrets) {
   d["stocksRange"] = cfg.stocksRange;
   d["clockInfo"] = cfg.clockInfo;
   d["groupOn"] = cfg.groupOn;
+  d["groupSec"] = cfg.groupSec;
   d["groupMask"] = cfg.groupMask;
   d["cryptoRefresh"] = cfg.cryptoRefresh;
   d["fxRefresh"] = cfg.fxRefresh;
   d["cryptoChart"] = cfg.cryptoChart;
   d["cgKey"] = cfg.cgKey;
   d["tickerMode"] = cfg.tickerMode;
+  d["cryptoPer"] = cfg.cryptoPer;
+  d["stocksPer"] = cfg.stocksPer;
+  d["fxPer"] = cfg.fxPer;
   d["tickerSec"] = cfg.tickerSec;
   d["cdLabel"] = cfg.cdLabel;
   d["cdDate"] = cfg.cdDate;
@@ -123,6 +127,8 @@ void configFromJson(JsonVariantConst d) {
   get(d, "stocksRange", cfg.stocksRange);
   get(d, "clockInfo", cfg.clockInfo);
   get(d, "groupOn", cfg.groupOn);
+  get(d, "groupSec", cfg.groupSec);
+  if (cfg.groupSec > 3600) cfg.groupSec = 3600;
   get(d, "groupMask", cfg.groupMask);
   cfg.stocksRefresh = constrain(cfg.stocksRefresh, 1, 120);
   if (cfg.stocksRange > 2) cfg.stocksRange = 0;
@@ -131,6 +137,14 @@ void configFromJson(JsonVariantConst d) {
   get(d, "cryptoChart", cfg.cryptoChart);
   get(d, "cgKey", cfg.cgKey);
   get(d, "tickerMode", cfg.tickerMode);
+  if (d["cryptoPer"].isNull() && !d["tickerMode"].isNull())  // ustawienia sprzed 2.3 – jeden wspólny tryb
+    cfg.cryptoPer = cfg.stocksPer = cfg.fxPer = cfg.tickerMode == 1 ? 1 : 4;
+  get(d, "cryptoPer", cfg.cryptoPer);
+  get(d, "stocksPer", cfg.stocksPer);
+  get(d, "fxPer", cfg.fxPer);
+  cfg.cryptoPer = constrain(cfg.cryptoPer, 1, 4);
+  cfg.stocksPer = constrain(cfg.stocksPer, 1, 4);
+  cfg.fxPer = constrain(cfg.fxPer, 1, 4);
   get(d, "tickerSec", cfg.tickerSec);
   cfg.cryptoRefresh = constrain(cfg.cryptoRefresh, 1, 120);
   cfg.fxRefresh = constrain(cfg.fxRefresh, 15, 1440);

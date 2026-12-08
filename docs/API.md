@@ -49,6 +49,8 @@ curl "http://lumendesk.local/api/notify?title=Door&text=Someone%20is%20at%20the%
 | Endpoint | Description |
 |---|---|
 | `GET /api/status` | Firmware version, IP, Wi-Fi, memory, uptime, current page |
+| `GET /api/backup` | Download all settings as JSON (includes Wi-Fi passwords) |
+| `POST /api/restore` | Restore settings from a backup JSON and restart |
 | `GET /api/config` | Settings (passwords masked) |
 | `POST /api/config` | Update settings (JSON, partial updates allowed) |
 | `GET /api/scan` | Nearby Wi-Fi networks |

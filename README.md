@@ -30,7 +30,7 @@
 - **Configurable clock**: choose which weather details the clock shows: feels-like, humidity, wind, pressure, AQI, UV, sunrise/sunset, chance of rain.
 - **No API keys needed**: weather and air quality from [Open-Meteo](https://open-meteo.com), crypto prices from [CoinGecko](https://www.coingecko.com), stock quotes from Yahoo Finance (US, Warsaw, London and indices), exchange rates from the ECB via [Frankfurter](https://frankfurter.dev).
 - **Dual-band Wi-Fi 6**: the board joins 2.4 GHz or 5 GHz networks. A built-in **service hotspot** keeps the web panel reachable on office and hotel networks that isolate devices from each other.
-- **Web panel** in English and Polish: settings, a live screen preview, photo upload (resized in the browser), OTA updates and screenshots.
+- **Web panel** in English and Polish: settings, a live screen preview, photo upload (resized in the browser), OTA updates, screenshots and settings backup/restore.
 - **Automation-friendly**: a REST API for notifications and page control (works with Home Assistant), plus a PC monitor script.
 - **Extras**: an alarm clock, an hourly chime, night mode, 6 colour themes, RGB LED effects and touch or swipe navigation.
 
