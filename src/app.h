@@ -6,7 +6,7 @@
 #include <ArduinoJson.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "2.8.0"
+#define FW_VERSION "2.8.1"
 #define FW_NAME "Lumen Desk"
 
 // ---------- Piny NM-CYD-C5 ----------

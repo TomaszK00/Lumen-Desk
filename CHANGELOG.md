@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.8.1
+- Menu: the brightness slider is removed (brightness is now under Display), and the icon grid uses the freed space
+
 ## 2.8.0
 - Menu: two new tiles, **Display** and **Sound**, with general settings on the device (tap or hold to open; swipe or use the arrows for the next page)
 - Display: brightness, colour theme, transitions, rotate 180°, night mode on/off, night start and end, night brightness

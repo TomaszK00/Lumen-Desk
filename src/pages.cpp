@@ -1406,13 +1406,13 @@ static void toggle(int x, int y, const char *icon, const char *lbl, bool on) {
   text(F11, lbl, x - w + 27, y + 15, on ? TH.bg0 : TH.text2);
 }
 
-static const int LCOLS = 5, LCW = 62, LX0 = 36, LY0 = 50, LRH = 48, LT = 15;  // LT = pół boku kafelka
+static const int LCOLS = 5, LCW = 62, LX0 = 36, LY0 = 62, LRH = 56, LT = 15;  // LT = pół boku kafelka
 static int setPage = -1;  // ekran, którego ustawienia są otwarte w menu (-1 = siatka)
 static int setSub = 0;     // strona listy ustawień (po 4 wiersze)
 static const int SET_DISPLAY = 100, SET_AUDIO = 101;  // ustawienia ogólne: ekran i dźwięk
 
 static int tileAt(int x, int y) {
-  if (y < 30 || y > 190) return -1;
+  if (y < 34 || y > 214) return -1;
   int c = (x - (LX0 - LCW / 2)) / LCW, r = (y - (LY0 - 22)) / LRH;
   int k = r * LCOLS + c;
   if (c < 0 || c >= LCOLS || r < 0 || k >= P_COUNT + 2) return -1;
@@ -1448,15 +1448,7 @@ static void drawLauncher() {
     iconC(I16, j ? IC_VOLUME : IC_SUNMOON, cx, cy, TH.accent);
     text(F11, j ? tr("Dźwięk", "Sound") : tr("Ekran", "Display"), cx, cy + LT + 13, TH.text2, AL_C);
   }
-  text(F11, tr("Dotknij: włącz / wyłącz   ·   Przytrzymaj: ustawienia", "Tap: on / off   ·   Hold: settings"), 160, 196, TH.text3, AL_C);
-  // jasność
-  UI::card(10, 203, 300, 31, 15);
-  iconC(I16, IC_SUNDIM, 28, 218, TH.text2);
-  iconC(I16, IC_SUN, 292, 218, TH.text);
-  int bx = 46, bw = 228;
-  UI::progress(bx, 216, bw, 5, cfg.brightness / 255.0f, TH.accent);
-  float kx = bx + bw * cfg.brightness / 255.0f;
-  circle(kx, 218.5f, 7, hex(0xFFFFFF));
+  text(F11, tr("Dotknij: włącz / wyłącz   ·   Przytrzymaj: ustawienia", "Tap: on / off   ·   Hold: settings"), 160, 228, TH.text3, AL_C);
 }
 
 static bool launcherTap(int x, int y) {
@@ -1496,13 +1488,6 @@ static bool launcherTap(int x, int y) {
     }
     launcherAt = millis();
     return true;
-  }
-  if (y >= 200) {
-    if (x < 46) cfg.brightness = max(5, cfg.brightness - 25);
-    else if (x > 274) cfg.brightness = min(255, cfg.brightness + 25);
-    else cfg.brightness = constrain((x - 46) * 255 / 228, 5, 255);
-    configSave();
-    launcherAt = millis();
   }
   return true;
 }
