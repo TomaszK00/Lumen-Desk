@@ -65,6 +65,7 @@ Kolejne wersje wgrasz bez kabla: w panelu WWW wejdź w **Narzędzia → Aktualiz
 | Przesunięcie w lewo/prawo lub dotknięcie krawędzi | następna/poprzednia strona |
 | Przytrzymanie (~1 s) | menu: strony, jasność, auto-przełączanie, hotspot |
 | W menu: dotknięcie / przytrzymanie ikony | włączenie/wyłączenie ekranu / jego ustawienia |
+| W menu: kafelki Ekran / Dźwięk | jasność, motyw, tryb nocny, głośność, dźwięki, budzik |
 | Dotknięcie środka | akcja strony (następna pozycja, zdjęcie, odświeżenie) |
 | **BOOT** krótko / długo | następna strona / menu |
 | **BOOT** przy włączaniu | kalibracja dotyku |

@@ -41,6 +41,7 @@ ICONS = {  # nazwa: kod w lucide.ttf
     "play": 0xE13F, "pause": 0xE131, "reset": 0xE14B, "skip": 0xE163, "plus": 0xE140, "minus": 0xE11F,
     "check": 0xE070, "x": 0xE1B1, "sliders": 0xE299, "sundim": 0xE298, "signal": 0xE25E, "info": 0xE0FE,
     "server": 0xE156, "hourglass": 0xE295, "radio": 0xE408, "landmark": 0xE239, "eye": 0xE0BE,
+    "volume": 0xE1AA, "sunmoon": 0xE2B1, "palette": 0xE1DC,
 }
 ICON_SIZES = [16, 22, 30]
 

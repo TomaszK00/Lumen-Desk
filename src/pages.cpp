@@ -1408,13 +1408,15 @@ static void toggle(int x, int y, const char *icon, const char *lbl, bool on) {
 
 static const int LCOLS = 5, LCW = 62, LX0 = 36, LY0 = 50, LRH = 48, LT = 15;  // LT = pół boku kafelka
 static int setPage = -1;  // ekran, którego ustawienia są otwarte w menu (-1 = siatka)
+static int setSub = 0;     // strona listy ustawień (po 4 wiersze)
+static const int SET_DISPLAY = 100, SET_AUDIO = 101;  // ustawienia ogólne: ekran i dźwięk
 
 static int tileAt(int x, int y) {
   if (y < 30 || y > 190) return -1;
   int c = (x - (LX0 - LCW / 2)) / LCW, r = (y - (LY0 - 22)) / LRH;
   int k = r * LCOLS + c;
-  if (c < 0 || c >= LCOLS || r < 0 || k >= P_COUNT) return -1;
-  return ORDER[k];
+  if (c < 0 || c >= LCOLS || r < 0 || k >= P_COUNT + 2) return -1;
+  return k < P_COUNT ? ORDER[k] : SET_DISPLAY + (k - P_COUNT);
 }
 
 static void drawLauncher() {
@@ -1436,6 +1438,15 @@ static void drawLauncher() {
     if (!en) line(cx - 8, cy + 8, cx + 8, cy - 8, 1.6f, TH.text3, 200);  // przekreślenie = wyłączony
     if (inGroup(i) && groupCount() > 1) circle(cx + LT - 2, cy - LT + 2, 3.5f, TH.accent2), ring(cx + LT - 2, cy - LT + 2, 3.5f, 1.2f, TH.bg0);
     text(F11, cfg.lang == 1 ? PAGE_SHORT_EN[i] : PAGE_SHORT_PL[i], cx, cy + LT + 13, en ? TH.text2 : TH.text3, AL_C);
+  }
+  // kafelki ustawień ogólnych: Ekran i Dźwięk
+  for (int j = 0; j < 2; j++) {
+    int k = P_COUNT + j, c = k % LCOLS, r = k / LCOLS;
+    int cx = LX0 + c * LCW, cy = LY0 + r * LRH;
+    rrect(cx - LT, cy - LT, 2 * LT, 2 * LT, 9, TH.card1, 230);
+    rrectStroke(cx - LT, cy - LT, 2 * LT, 2 * LT, 9, TH.accent, 200);
+    iconC(I16, j ? IC_VOLUME : IC_SUNMOON, cx, cy, TH.accent);
+    text(F11, j ? tr("Dźwięk", "Sound") : tr("Ekran", "Display"), cx, cy + LT + 13, TH.text2, AL_C);
   }
   text(F11, tr("Dotknij: włącz / wyłącz   ·   Przytrzymaj: ustawienia", "Tap: on / off   ·   Hold: settings"), 160, 196, TH.text3, AL_C);
   // jasność
@@ -1467,6 +1478,13 @@ static bool launcherTap(int x, int y) {
     return true;
   }
   int i = tileAt(x, y);
+  if (i >= SET_DISPLAY) {
+    setPage = i;
+    setSub = 0;
+    transDir = 2;
+    launcherAt = millis();
+    return true;
+  }
   if (i >= 0) {  // dotknięcie = włącz / wyłącz ekran
     bool en = pageEnabled(i);
     int cnt = 0;
@@ -1499,7 +1517,12 @@ struct SRow {
   const char *const *len;    // podpisy wartości (EN)
   int n;
   void (*after)();
+  uint8_t kind = 0;                 // 0 = przełącznik/wybór, 1 = suwak, 2 = krokowo (− wartość +)
+  int lo = 0, hi = 100, step = 1;   // zakres dla suwaka i kroków
+  bool wrap = false;                // kroki zawijane (np. godziny)
+  bool time = false;                // wartość w minutach doby (HH:MM)
 };
+enum { K_TOG = 0, K_SLIDE = 1, K_STEP = 2 };
 
 static const int V_PER[] = {1, 2, 3, 4};
 static const char *const L_PER_PL[] = {"duży widok", "2 na ekranie", "3 na ekranie", "4 na ekranie"};
@@ -1532,7 +1555,54 @@ static const char *const L_PW[] = {"15 min", "20 min", "25 min", "30 min", "45 m
 static const int V_PB[] = {3, 5, 10, 15, 20};
 static const char *const L_PB[] = {"3 min", "5 min", "10 min", "15 min", "20 min"};
 
+static const int V_THEME[] = {0, 1, 2, 3, 4, 5};
+static const char *const L_THEME_PL[] = {"ocean", "zachód słońca", "mięta", "ametyst", "rubin", "retro bursztyn"};
+static const char *const L_THEME_EN[] = {"ocean", "sunset", "mint", "amethyst", "ruby", "retro amber"};
+static const int V_DAYS[] = {0x7F, 0x1F, 0x60};
+static const char *const L_DAYS_PL[] = {"codziennie", "pon.–pt.", "weekend"};
+static const char *const L_DAYS_EN[] = {"every day", "Mon–Fri", "weekend"};
+
+static SRow mkSlide(const char *pl, const char *en, int (*g)(), void (*st)(int), int lo, int hi, int step, void (*after)() = nullptr) {
+  SRow r = {pl, en, g, st, nullptr, nullptr, nullptr, 0, after};
+  r.kind = K_SLIDE, r.lo = lo, r.hi = hi, r.step = step;
+  return r;
+}
+static SRow mkTime(const char *pl, const char *en, int (*g)(), void (*st)(int), int step) {
+  SRow r = {pl, en, g, st, nullptr, nullptr, nullptr, 0, nullptr};
+  r.kind = K_STEP, r.lo = 0, r.hi = 1440 - step, r.step = step, r.wrap = true, r.time = true;
+  return r;
+}
+
+static int rowsGeneral(int p, SRow *r) {
+  int n = 0;
+  if (p == SET_DISPLAY) {
+    r[n++] = mkSlide("Jasność", "Brightness", [] { return (cfg.brightness * 100 + 127) / 255; },
+                     [](int v) { cfg.brightness = max(5, v * 255 / 100); }, 5, 100, 5);
+    r[n++] = {"Motyw kolorów", "Colour theme", [] { return (int)cfg.theme; }, [](int v) { cfg.theme = v; }, V_THEME, L_THEME_PL, L_THEME_EN, 6,
+              [] { applyTheme(cfg.theme), themeChanged(); }};
+    r[n++] = {"Animacje przejść", "Transitions", [] { return (int)cfg.anim; }, [](int v) { cfg.anim = v; }, nullptr, nullptr, nullptr, 0, nullptr};
+    r[n++] = {"Obrót o 180°", "Rotate 180°", [] { return (int)cfg.flip; }, [](int v) { cfg.flip = v; }, nullptr, nullptr, nullptr, 0, displayApplyOrientation};
+    r[n++] = {"Tryb nocny", "Night mode", [] { return (int)cfg.nightOn; }, [](int v) { cfg.nightOn = v; }, nullptr, nullptr, nullptr, 0, nullptr};
+    r[n++] = mkTime("Noc od", "Night from", [] { return (int)cfg.nightStart; }, [](int v) { cfg.nightStart = v; }, 30);
+    r[n++] = mkTime("Noc do", "Night until", [] { return (int)cfg.nightEnd; }, [](int v) { cfg.nightEnd = v; }, 30);
+    r[n++] = mkSlide("Jasność w nocy", "Night brightness", [] { return (cfg.nightBrightness * 100 + 127) / 255; },
+                     [](int v) { cfg.nightBrightness = v * 255 / 100; }, 0, 100, 5);
+  } else {
+    r[n++] = mkSlide("Głośność", "Volume", [] { return (int)cfg.volume; }, [](int v) { cfg.volume = v; }, 0, 100, 10, [] { soundTap(); });
+    r[n++] = {"Rodzaj dźwięków", "Sound style", [] { return (int)cfg.soundMode; }, [](int v) { cfg.soundMode = v; }, V_C7, L_SND_PL, L_SND_EN, 2,
+              [] { playMelody(MEL_NOTIFY, MEL_NOTIFY_N); }};
+    r[n++] = {"Dźwięk dotyku", "Touch sound", [] { return (int)cfg.touchBeep; }, [](int v) { cfg.touchBeep = v; }, nullptr, nullptr, nullptr, 0, nullptr};
+    r[n++] = {"Sygnał co godzinę", "Hourly chime", [] { return (int)cfg.chime; }, [](int v) { cfg.chime = v; }, nullptr, nullptr, nullptr, 0,
+              [] { if (cfg.chime) playMelody(MEL_CHIME, MEL_CHIME_N); }};
+    r[n++] = {"Budzik", "Alarm", [] { return (int)cfg.alarmOn; }, [](int v) { cfg.alarmOn = v; }, nullptr, nullptr, nullptr, 0, nullptr};
+    r[n++] = mkTime("Godzina budzika", "Alarm time", [] { return (int)cfg.alarmTime; }, [](int v) { cfg.alarmTime = v; }, 5);
+    r[n++] = {"Dni budzika", "Alarm days", [] { return (int)cfg.alarmDays; }, [](int v) { cfg.alarmDays = v; }, V_DAYS, L_DAYS_PL, L_DAYS_EN, 3, nullptr};
+  }
+  return n;
+}
+
 static int rowsFor(int p, SRow *r) {
+  if (p >= SET_DISPLAY) return rowsGeneral(p, r);
   int n = 0;
   r[n++] = {"Ekran włączony", "Screen enabled", [] { return (int)pageEnabled(setPage); },
             [](int v) {
@@ -1574,60 +1644,122 @@ static int rowsFor(int p, SRow *r) {
       r[n++] = {"Pomodoro: przerwa", "Pomodoro: break", [] { return (int)cfg.pomoBreak; }, [](int v) { cfg.pomoBreak = v; }, V_PB, L_PB, L_PB, 5, nullptr};
       break;
     case P_SYSTEM:
-      r[n++] = {"Animacje przejść", "Transitions", [] { return (int)cfg.anim; }, [](int v) { cfg.anim = v; }, nullptr, nullptr, nullptr, 0, nullptr};
-      r[n++] = {"Rodzaj dźwięków", "Sound style", [] { return (int)cfg.soundMode; }, [](int v) { cfg.soundMode = v; }, V_C7, L_SND_PL, L_SND_EN, 2, [] { playMelody(MEL_NOTIFY, MEL_NOTIFY_N); }};
-      r[n++] = {"Dźwięk dotyku", "Touch sound", [] { return (int)cfg.touchBeep; }, [](int v) { cfg.touchBeep = v; }, nullptr, nullptr, nullptr, 0, nullptr};
+      r[n++] = {"Hotspot zawsze wł.", "Hotspot always on", [] { return (int)cfg.svcAlways; }, [](int v) { cfg.svcAlways = v; }, nullptr, nullptr, nullptr, 0, nullptr};
       break;
   }
   return n;
 }
 
 static bool hasSettings(int p) {
-  SRow r[5];
+  SRow r[10];
   return rowsFor(p, r) > 1;
 }
 
 static const int SR_Y0 = 42, SR_H = 34, SR_STEP = 38, SB_Y = 198, SB_H = 32;
 
+static const int SR_PER = 4;
+
+static void drawSettingRow(const SRow &r, int y) {
+  UI::card(10, y, 300, SR_H, 10);
+  text(F13, cfg.lang == 1 ? r.en : r.pl, 22, y + 22, TH.text);
+  int v = r.get();
+  char buf[16];
+  if (r.kind == K_SLIDE) {
+    float f = (float)(v - r.lo) / (r.hi - r.lo);
+    UI::progress(150, y + 15, 106, 5, f, TH.accent);
+    circle(150 + 106 * f, y + 17.5f, 6.5f, hex(0xFFFFFF));
+    snprintf(buf, sizeof buf, "%d%%", v);
+    text(F13B, buf, 300, y + 22, TH.accent, AL_R);
+  } else if (r.kind == K_STEP) {
+    if (r.time) snprintf(buf, sizeof buf, "%02d:%02d", v / 60, v % 60);
+    else snprintf(buf, sizeof buf, "%d", v);
+    UI::pill(186, y + 6, 26, 22, TH.stroke, 45);
+    iconC(I16, IC_MINUS, 199, y + 17, TH.text);
+    text(F13B, buf, 243, y + 22, TH.accent, AL_C);
+    UI::pill(274, y + 6, 26, 22, TH.stroke, 45);
+    iconC(I16, IC_PLUS, 287, y + 17, TH.text);
+  } else if (!r.vals) {  // przełącznik
+    bool on = v != 0;
+    UI::pill(256, y + 7, 42, 20, on ? TH.accent : TH.stroke, on ? 255 : 45);
+    circle(on ? 288 : 266, y + 17, 7.5f, hex(0xFFFFFF));
+  } else {
+    int k = -1;
+    for (int j = 0; j < r.n; j++)
+      if (r.vals[j] == v) k = j;
+    const char *lbl = k >= 0 ? (cfg.lang == 1 ? r.len[k] : r.lpl[k]) : tr("własne", "custom");
+    text(F13B, lbl, 284, y + 22, TH.accent, AL_R);
+    line(292, y + 12, 297, y + 17, 1.5f, TH.text2);
+    line(297, y + 17, 292, y + 22, 1.5f, TH.text2);
+  }
+}
+
 static void drawPageSettings() {
   UI::bg();
   int p = setPage;
-  rrectV(12, 5, 28, 28, 8, hex(PAGE_COL[p][0]), hex(PAGE_COL[p][1]));
-  iconC(I16, PAGE_ICON[p], 26, 19, hex(0xFFFFFF));
-  text(F16, pageName(p), 48, 25, TH.text);
-  text(F11, tr("ustawienia ekranu", "screen settings"), 306, 23, TH.text3, AL_R);
-  SRow r[5];
+  bool gen = p >= SET_DISPLAY;
+  SRow r[10];
   int n = rowsFor(p, r);
-  for (int i = 0; i < n; i++) {
-    int y = SR_Y0 + i * SR_STEP;
-    UI::card(10, y, 300, SR_H, 10);
-    text(F13, cfg.lang == 1 ? r[i].en : r[i].pl, 22, y + 22, TH.text);
-    int v = r[i].get();
-    if (!r[i].vals) {  // przełącznik
-      bool on = v != 0;
-      UI::pill(256, y + 7, 42, 20, on ? TH.accent : TH.stroke, on ? 255 : 45);
-      circle(on ? 288 : 266, y + 17, 7.5f, hex(0xFFFFFF));
-    } else {
-      int k = -1;
-      for (int j = 0; j < r[i].n; j++)
-        if (r[i].vals[j] == v) k = j;
-      const char *lbl = k >= 0 ? (cfg.lang == 1 ? r[i].len[k] : r[i].lpl[k]) : tr("własne", "custom");
-      text(F13B, lbl, 284, y + 22, TH.accent, AL_R);
-      line(292, y + 12, 297, y + 17, 1.5f, TH.text2);
-      line(297, y + 17, 292, y + 22, 1.5f, TH.text2);
-    }
+  int pages = (n + SR_PER - 1) / SR_PER;
+  if (setSub >= pages) setSub = pages - 1;
+  if (gen) {
+    rrect(12, 5, 28, 28, 8, TH.card1, 230);
+    rrectStroke(12, 5, 28, 28, 8, TH.accent, 200);
+    iconC(I16, p == SET_DISPLAY ? IC_SUNMOON : IC_VOLUME, 26, 19, TH.accent);
+    text(F16, p == SET_DISPLAY ? tr("Ekran", "Display") : tr("Dźwięk", "Sound"), 48, 25, TH.text);
+  } else {
+    rrectV(12, 5, 28, 28, 8, hex(PAGE_COL[p][0]), hex(PAGE_COL[p][1]));
+    iconC(I16, PAGE_ICON[p], 26, 19, hex(0xFFFFFF));
+    text(F16, pageName(p), 48, 25, TH.text);
   }
+  if (pages > 1) {
+    char b[8];
+    snprintf(b, sizeof b, "%d / %d", setSub + 1, pages);
+    text(F11, b, 306, 23, TH.text3, AL_R);
+  } else text(F11, gen ? tr("ustawienia", "settings") : tr("ustawienia ekranu", "screen settings"), 306, 23, TH.text3, AL_R);
+  for (int i = setSub * SR_PER; i < n && i < (setSub + 1) * SR_PER; i++) drawSettingRow(r[i], SR_Y0 + (i - setSub * SR_PER) * SR_STEP);
   // przyciski
-  UI::pill(10, SB_Y, 146, SB_H, TH.accent, 255);
-  iconC(I16, IC_PLAY, 30, SB_Y + SB_H / 2, TH.bg0);
-  text(F13B, tr("Otwórz ekran", "Open screen"), 90, SB_Y + 21, TH.bg0, AL_C);
-  UI::pill(164, SB_Y, 146, SB_H, TH.stroke, 40);
-  text(F13B, tr("Gotowe", "Done"), 237, SB_Y + 21, TH.text, AL_C);
+  if (gen) {
+    if (pages > 1) {
+      UI::pill(10, SB_Y, 70, SB_H, TH.stroke, setSub > 0 ? 40 : 15);
+      line(49, SB_Y + 10, 42, SB_Y + 16, 2, setSub > 0 ? TH.text : TH.text3);
+      line(42, SB_Y + 16, 49, SB_Y + 22, 2, setSub > 0 ? TH.text : TH.text3);
+      UI::pill(240, SB_Y, 70, SB_H, TH.stroke, setSub < pages - 1 ? 40 : 15);
+      line(271, SB_Y + 10, 278, SB_Y + 16, 2, setSub < pages - 1 ? TH.text : TH.text3);
+      line(278, SB_Y + 16, 271, SB_Y + 22, 2, setSub < pages - 1 ? TH.text : TH.text3);
+    }
+    UI::pill(88, SB_Y, 144, SB_H, TH.accent, 255);
+    text(F13B, tr("Gotowe", "Done"), 160, SB_Y + 21, TH.bg0, AL_C);
+  } else {
+    UI::pill(10, SB_Y, 146, SB_H, TH.accent, 255);
+    iconC(I16, IC_PLAY, 30, SB_Y + SB_H / 2, TH.bg0);
+    text(F13B, tr("Otwórz ekran", "Open screen"), 90, SB_Y + 21, TH.bg0, AL_C);
+    UI::pill(164, SB_Y, 146, SB_H, TH.stroke, 40);
+    text(F13B, tr("Gotowe", "Done"), 237, SB_Y + 21, TH.text, AL_C);
+  }
+}
+
+// przewijanie stron ustawień gestem; zwraca false, gdy nie ma dokąd (wtedy gest zamyka ustawienia)
+static bool settingsSwipe(int dir) {
+  SRow r[10];
+  int pages = (rowsFor(setPage, r) + SR_PER - 1) / SR_PER;
+  int ns = setSub + dir;
+  if (pages <= 1 || ns < 0 || ns >= pages) return false;
+  setSub = ns;
+  transDir = dir > 0 ? 1 : -1;
+  launcherAt = millis();
+  return true;
 }
 
 static void settingsTap(int x, int y) {
   launcherAt = millis();
+  bool gen = setPage >= SET_DISPLAY;
   if (y >= SB_Y - 4) {
+    if (gen) {
+      if (x < 84) settingsSwipe(-1);
+      else if (x > 236) settingsSwipe(1);
+      else setPage = -1, transDir = 2;
+      return;
+    }
     if (x < 160) {  // otwórz ekran
       int p = setPage;
       if (!pageEnabled(p)) cfg.pages |= 1u << p;
@@ -1642,13 +1774,25 @@ static void settingsTap(int x, int y) {
     }
     return;
   }
-  SRow r[5];
+  SRow r[10];
   int n = rowsFor(setPage, r);
-  int i = (y - SR_Y0) / SR_STEP;
-  if (i < 0 || i >= n || y - SR_Y0 - i * SR_STEP > SR_H) return;
-  int v = r[i].get();
-  if (!r[i].vals) {
-    if (i == 0 && v) {  // nie wyłączaj ostatniego ekranu
+  int row = (y - SR_Y0) / SR_STEP;
+  int i = setSub * SR_PER + row;
+  if (row < 0 || row >= SR_PER || i >= n || y - SR_Y0 - row * SR_STEP > SR_H) return;
+  SRow &w = r[i];
+  int v = w.get();
+  if (w.kind == K_SLIDE) {
+    int nv;
+    if (x < 140) nv = v - w.step;  // dotknięcie podpisu = krok w dół
+    else if (x > 262) nv = v + w.step;
+    else nv = w.lo + ((x - 150) * (w.hi - w.lo) + 53) / 106 / w.step * w.step;
+    w.set(constrain(nv, w.lo, w.hi));
+  } else if (w.kind == K_STEP) {
+    int nv = v + (x < 230 ? -w.step : w.step);
+    if (w.wrap) nv = (nv - w.lo + (w.hi - w.lo + w.step)) % (w.hi - w.lo + w.step) + w.lo;
+    w.set(constrain(nv, w.lo, w.hi));
+  } else if (!w.vals) {
+    if (!gen && i == 0 && v) {  // nie wyłączaj ostatniego ekranu
       int cnt = 0;
       for (int k = 0; k < P_COUNT; k++) cnt += pageEnabled(k);
       if (cnt <= 1) {
@@ -1656,14 +1800,14 @@ static void settingsTap(int x, int y) {
         return;
       }
     }
-    r[i].set(!v);
+    w.set(!v);
   } else {
     int k = 0;
-    for (int j = 0; j < r[i].n; j++)
-      if (r[i].vals[j] == v) k = (j + 1) % r[i].n;
-    r[i].set(r[i].vals[k]);
+    for (int j = 0; j < w.n; j++)
+      if (w.vals[j] == v) k = (j + 1) % w.n;
+    w.set(w.vals[k]);
   }
-  if (r[i].after) r[i].after();
+  if (w.after) w.after();
   configSave();
   dialKey = -1;
 }
@@ -1817,7 +1961,7 @@ static void runTransition(int dir) {
 static int currentView() {
   if (alarmOn) return 100;
   if (apMode && !launcherOpen) return 101;
-  if (launcherOpen) return setPage >= 0 ? 200 + setPage : 102;
+  if (launcherOpen) return setPage >= 0 ? 200 + setPage * 4 + setSub : 102;
   if (showApInfo) return 103;
   if (notifOn) return 104;
   return curPage * 1000 + (curPage == P_CRYPTO || curPage == P_FX || curPage == P_STOCKS ? tickIdx : 0) + (curPage == P_PHOTO ? photoIdx * 37 : 0);
@@ -1908,7 +2052,9 @@ static void handleTouch() {
     launcherAt = millis();
     if (setPage >= 0) {  // ekran ustawień
       if (e.type == TE_TAP) settingsTap(e.x, e.y);
-      else {
+      else if (e.type == TE_SWIPE_L && settingsSwipe(1)) {
+      } else if (e.type == TE_SWIPE_R && settingsSwipe(-1)) {
+      } else {
         setPage = -1;
         transDir = 2;
       }
@@ -1920,8 +2066,9 @@ static void handleTouch() {
     }
     if (e.type == TE_LONG) {
       int t = tileAt(e.x, e.y);
-      if (t >= 0 && hasSettings(t)) {  // przytrzymanie ikony = ustawienia ekranu
+      if (t >= SET_DISPLAY || (t >= 0 && hasSettings(t))) {  // przytrzymanie ikony = ustawienia ekranu
         setPage = t;
+        setSub = 0;
         transDir = 2;
         return;
       }

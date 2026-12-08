@@ -99,6 +99,7 @@ Later updates can be installed over the air: open the web panel, go to **Tools â
 | Swipe left / right, or tap the screen edges | Next / previous page |
 | Press and hold (~1 s) | Menu: pages, brightness, auto-rotate, hotspot |
 | In the menu: tap / hold an icon | Turn that screen on or off / open its settings |
+| In the menu: Display / Sound tiles | Brightness, theme, night mode, volume, sounds, alarm |
 | Tap the centre | Page action: next ticker or photo, refresh, rescan |
 | Press and hold the Wi-Fi card on *System* | Service hotspot details and on/off |
 | **BOOT** short / long press | Next page / menu |

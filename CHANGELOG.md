@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.8.0
+- Menu: two new tiles, **Display** and **Sound**, with general settings on the device (tap or hold to open; swipe or use the arrows for the next page)
+- Display: brightness, colour theme, transitions, rotate 180°, night mode on/off, night start and end, night brightness
+- Sound: volume, sound style, touch sound, hourly chime, alarm on/off, alarm time and days
+- New setting controls: sliders and −/+ steppers for times; the System screen settings now hold only the hotspot option
+
 ## 2.7.1
 - Simple sound style: one frequency change per note using `ledc_set_freq` instead of re-configuring the LEDC timer every millisecond, which caused crackles; no more pitch glides
 - Touch sound is a clear 45 ms "tock" at 1.1 kHz instead of a very short burst that sounded like a crackle

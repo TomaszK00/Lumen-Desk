@@ -70,3 +70,6 @@ extern const AAFont I30;
 #define IC_RADIO ""
 #define IC_LANDMARK ""
 #define IC_EYE ""
+#define IC_VOLUME ""
+#define IC_SUNMOON ""
+#define IC_PALETTE ""
