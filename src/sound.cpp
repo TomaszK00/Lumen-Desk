@@ -19,19 +19,26 @@ const Note MEL_CHIME[] = {{1319, 380, 0}, {988, 900, 0}};  // dwa dzwonki, jak �
 const uint8_t MEL_CHIME_N = sizeof(MEL_CHIME) / sizeof(Note);
 
 // ---- wyjście: modulator sigma-delta (SDM) + timer 16 kHz; awaryjnie stary PWM z LEDC ----
+// W ciszy SDM jest całkowicie wyłączony, a pin trzymany w stanie niskim (jak dawniej) – żadnego szumu.
+// Przed dźwiękiem wyjście jest w ~16 ms podnoszone do środka, a ~2 s po ostatnim dźwięku powoli opuszczane.
+enum OutState : uint8_t { O_OFF, O_UP, O_ON, O_DOWN };
+static OutState ost = O_OFF;
 static sdm_channel_handle_t sdm = nullptr;
 static gptimer_handle_t tmr = nullptr;
 static bool useSynth = false;
-static volatile bool running = false;
-static volatile int32_t gain = 0;   // 0..256 (głośność)
-// Poziom spoczynkowy wyjścia. Przy włączonym dźwięku trzymamy środek (0) na stałe, a zmieniamy go
-// bardzo powoli (~130 ms), żeby głośnik nie stukał przy starcie ani przy pierwszym dźwięku.
+static volatile int32_t gain = 0;  // 0..256 (głośność)
 static volatile int16_t bias = -128, biasTarget = -128;
 static uint8_t biasDiv = 0;
+static uint32_t lastSound = 0;
+static struct {
+  uint16_t f;
+  uint8_t p;
+} pend[4];
+static uint8_t pendN = 0;
 
 static bool IRAM_ATTR onSample(gptimer_handle_t, const gptimer_alarm_event_data_t *, void *) {
   int32_t s = Synth::active() ? (Synth::sample() * gain) >> 16 : 0;  // ±127 przy pełnej głośności
-  if (bias != biasTarget && ++biasDiv >= 16) {
+  if (bias != biasTarget && ++biasDiv >= (bias < biasTarget ? 2 : 16)) {
     biasDiv = 0;
     bias += bias < biasTarget ? 1 : -1;
   }
@@ -42,10 +49,24 @@ static bool IRAM_ATTR onSample(gptimer_handle_t, const gptimer_alarm_event_data_
   return false;
 }
 
-static void ensureRunning() {
-  if (!useSynth || running) return;
-  running = true;
-  gptimer_start(tmr);
+static bool sdmOpen() {
+  sdm_config_t sc = {};
+  sc.gpio_num = PIN_SPEAKER;
+  sc.clk_src = SDM_CLK_SRC_DEFAULT;
+  sc.sample_rate_hz = 1000000;
+  if (sdm_new_channel(&sc, &sdm) != ESP_OK) return false;
+  sdm_channel_set_pulse_density(sdm, -128);
+  return sdm_channel_enable(sdm) == ESP_OK;
+}
+
+static void sdmClose() {  // pin z powrotem jako zwykłe wyjście w stanie niskim
+  if (sdm) {
+    sdm_channel_disable(sdm);
+    sdm_del_channel(sdm);
+    sdm = nullptr;
+  }
+  pinMode(PIN_SPEAKER, OUTPUT);
+  digitalWrite(PIN_SPEAKER, LOW);
 }
 
 static void updateGain() {
@@ -55,23 +76,47 @@ static void updateGain() {
 
 static void hit(uint16_t f, uint8_t patch) {
   if (f == 0 || cfg.volume == 0) return;
-  if (useSynth) {
-    updateGain();
-    Synth::strike(f, (Synth::Patch)(patch & 3), patch == 2 ? 0.8f : 0.55f);
-    ensureRunning();
-  } else {  // awaryjnie: krótki ton prostokątny
+  if (!useSynth) {  // awaryjnie: krótki ton prostokątny
     ledcChangeFrequency(PIN_SPEAKER, f, 10);
     float v = cfg.volume / 100.0f;
     ledcWrite(PIN_SPEAKER, max<uint32_t>(3, 512 * v * v));
+    return;
+  }
+  updateGain();
+  lastSound = millis();
+  if (ost == O_ON) {
+    Synth::strike(f, (Synth::Patch)(patch & 3), patch == 2 ? 0.8f : 0.55f);
+    return;
+  }
+  if (pendN < 4) pend[pendN].f = f, pend[pendN].p = patch, pendN++;
+  if (ost == O_OFF) {
+    if (!sdmOpen()) return;
+    bias = -128;
+    biasDiv = 0;
+    gptimer_start(tmr);
+  }
+  biasTarget = 0;
+  ost = O_UP;
+}
+
+static void outLoop() {
+  if (!useSynth) return;
+  if (ost == O_UP && bias >= 0) {  // wyjście gotowe – zagraj zaległe nuty
+    ost = O_ON;
+    for (uint8_t i = 0; i < pendN; i++) Synth::strike(pend[i].f, (Synth::Patch)(pend[i].p & 3), pend[i].p == 2 ? 0.8f : 0.55f);
+    pendN = 0;
+  } else if (ost == O_ON) {
+    if (Synth::active()) lastSound = millis();
+    else if (millis() - lastSound > 2000) biasTarget = -128, ost = O_DOWN;
+  } else if (ost == O_DOWN && bias <= -128) {
+    gptimer_stop(tmr);
+    sdmClose();
+    ost = O_OFF;
   }
 }
 
 void soundBegin() {
   Synth::init();
-  sdm_config_t sc = {};
-  sc.gpio_num = PIN_SPEAKER;
-  sc.clk_src = SDM_CLK_SRC_DEFAULT;
-  sc.sample_rate_hz = 1000000;
   gptimer_config_t tc = {};
   tc.clk_src = GPTIMER_CLK_SRC_DEFAULT;
   tc.direction = GPTIMER_COUNT_UP;
@@ -82,14 +127,11 @@ void soundBegin() {
   ac.flags.auto_reload_on_alarm = true;
   gptimer_event_callbacks_t cb = {};
   cb.on_alarm = onSample;
-  useSynth = sdm_new_channel(&sc, &sdm) == ESP_OK && sdm_channel_enable(sdm) == ESP_OK &&
-             sdm_channel_set_pulse_density(sdm, -128) == ESP_OK && gptimer_new_timer(&tc, &tmr) == ESP_OK &&
-             gptimer_set_alarm_action(tmr, &ac) == ESP_OK && gptimer_register_event_callbacks(tmr, &cb, nullptr) == ESP_OK &&
-             gptimer_enable(tmr) == ESP_OK;
-  if (useSynth) {
-    biasTarget = cfg.volume ? 0 : -128;
-    ensureRunning();
-  } else {
+  useSynth = sdmOpen() && gptimer_new_timer(&tc, &tmr) == ESP_OK && gptimer_set_alarm_action(tmr, &ac) == ESP_OK &&
+             gptimer_register_event_callbacks(tmr, &cb, nullptr) == ESP_OK && gptimer_enable(tmr) == ESP_OK;
+  if (useSynth) sdmClose();  // test się udał – w ciszy pin stoi nisko
+  else {
+    if (sdm) sdm_channel_disable(sdm), sdm_del_channel(sdm), sdm = nullptr;
     ledcAttach(PIN_SPEAKER, 2000, 10);
     ledcWrite(PIN_SPEAKER, 0);
   }
@@ -103,6 +145,7 @@ static bool playing = false;
 void soundStop() {
   playing = false;
   mel = nullptr;
+  pendN = 0;
   if (useSynth)
     for (int i = 0; i < Synth::NV; i++) Synth::V[i].on = false;
   else ledcWrite(PIN_SPEAKER, 0);
@@ -141,14 +184,7 @@ void beep(uint16_t f, uint16_t ms) {
 }
 
 void soundLoop() {
-  if (useSynth) {
-    int16_t t = cfg.volume ? 0 : -128;
-    if (t != biasTarget) biasTarget = t, ensureRunning();
-    if (running && bias == biasTarget && !Synth::active()) {  // cisza: timer stoi, SDM trzyma poziom sam
-      gptimer_stop(tmr);
-      running = false;
-    }
-  }
+  outLoop();
   if (!playing) return;
   if ((int32_t)(millis() - noteEnd) < 0) return;
   melIdx++;
