@@ -6,7 +6,7 @@
 #include <ArduinoJson.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "2.15.0"
+#define FW_VERSION "2.15.1"
 #define FW_NAME "Lumen Desk"
 
 // ---------- Piny NM-CYD-C5 ----------
@@ -173,6 +173,8 @@ struct WeatherData {
   uint8_t dPrec[6];
   uint8_t dWday[6];  // 0 = niedziela
   char sunrise[6] = "--:--", sunset[6] = "--:--";
+  char err[48] = "";   // ostatni błąd pobierania (pusty = OK)
+  uint8_t src = 0;     // 0 = MET Norway, 1 = Open-Meteo (także gdy MET zawiódł)
   bool aqValid = false;
   int aqi = 0;
   float pm25 = 0, pm10 = 0;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.15.1
+- Fix: weather could stay on “Loading weather…”. The MET Norway forecast is now downloaded with HTTP/1.1 into memory first (chunked replies and HTTP 203 are handled) and then parsed
+- If MET Norway fails, the device falls back to Open-Meteo for that refresh, so the weather keeps working
+- Weather errors are shown on the screen (with the HTTP code) instead of an endless “Loading…”, and the web panel's device status shows the weather source, the last update and any error
+
 ## 2.15.0
 - **Web panel reorganised into tabs**: Preview, Clock (clock face and card, alarms, countdown, Pomodoro timer), Weather (location, units, sources), Crypto, Stocks, Currencies, Photos, Settings (Wi-Fi, hotspot, language and time, display, sound and LED, active screens, carousel) and Tools. Every tab has its own *Save* button; the tab bar scrolls on phones
 - **Reliable USB connection**: request bodies are now sent in 3 KB parts and the device confirms each one before the next is sent, so the USB receive buffer can no longer overflow (this is why settings saved over USB were sometimes lost). The device checks the total length, the page checks every reply and repeats a damaged request automatically. The USB receive buffer is larger, too

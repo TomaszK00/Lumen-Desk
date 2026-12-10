@@ -159,6 +159,13 @@ static void handleStatus() {
   d["fsTotal"] = LittleFS.totalBytes();
   d["sd"] = sdOk;
   d["page"] = curPage;
+  {
+    JsonObject wx = d["wx"].to<JsonObject>();
+    wx["ok"] = weather.valid;
+    wx["src"] = weather.valid ? (weather.src ? "Open-Meteo" : "MET Norway") : "";
+    wx["err"] = weather.err;
+    wx["age"] = weather.updated ? (long)(time(nullptr) - weather.updated) : -1;
+  }
   d["chipT"] = temperatureRead();
   sendJson(d);
 }

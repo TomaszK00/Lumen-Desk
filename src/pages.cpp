@@ -484,7 +484,8 @@ static void drawClock() {
     }
     text(F13, desc.c_str(), 80, 219, TH.text2);
   } else {
-    text(F13, apMode ? tr("Brak sieci", "No network") : tr("Pobieranie pogody…", "Loading weather…"), 160, 201, TH.text2, AL_C);
+    const char *msg = apMode ? tr("Brak sieci", "No network") : w.err[0] ? w.err : tr("Pobieranie pogody…", "Loading weather…");
+    text(F13, msg, 160, 201, w.err[0] && !apMode ? TH.warn : TH.text2, AL_C);
   }
 }
 
@@ -588,7 +589,7 @@ static void drawWeather() {
   UI::status(IC_PIN, cfg.city.c_str());
   if (!w.valid) {
     text(F20, tr("Brak danych pogodowych", "No weather data"), 160, 115, TH.text2, AL_C);
-    text(F13, tr("Ustaw miasto w panelu WWW", "Set your city in the web panel"), 160, 140, TH.text3, AL_C);
+    text(F13, w.err[0] ? w.err : tr("Pobieranie… (miasto ustawisz w panelu WWW)", "Loading… (set the city in the web panel)"), 160, 140, w.err[0] ? TH.warn : TH.text3, AL_C);
     return;
   }
   glow(64, 82, 70, TH.accent, 30);
@@ -642,6 +643,7 @@ static void drawForecast() {
   UI::status(IC_UMBRELLA, tr("Prognoza", "Forecast"), cfg.city.c_str());
   if (!w.valid) {
     text(F20, tr("Brak danych", "No data"), 160, 120, TH.text2, AL_C);
+    if (w.err[0]) text(F13, w.err, 160, 144, TH.warn, AL_C);
     return;
   }
   UI::card(10, 32, 300, 84);

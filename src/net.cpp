@@ -377,7 +377,12 @@ static bool fetchWeatherOM() {  // Open-Meteo (darmowe tylko do użytku niekomer
              "&timezone=auto&forecast_days=6&forecast_hours=24";
   if (cfg.fahrenheit) u += "&temperature_unit=fahrenheit&wind_speed_unit=mph";
   JsonDocument d;
-  if (!getJson(u, d)) return false;
+  if (!getJson(u, d)) {
+    DATA_LOCK();
+    snprintf(weather.err, sizeof weather.err, "Open-Meteo: %s (%d)", tr("błąd", "error"), lastHttp);
+    DATA_UNLOCK();
+    return false;
+  }
   WeatherData w = weather;
   JsonObject c = d["current"];
   w.temp = c["temperature_2m"];
@@ -415,6 +420,67 @@ static bool fetchWeatherOM() {  // Open-Meteo (darmowe tylko do użytku niekomer
   weather = w;
   DATA_UNLOCK();
   Serial.printf("[pogoda] %.1f°  kod %d\n", w.temp, w.code);
+  return true;
+}
+
+// Pełne pobranie do bufora (HTTP/1.1, także odpowiedzi „chunked”), potem parsowanie z filtrem.
+class PsBuf : public Stream {
+ public:
+  char *p = nullptr;
+  size_t n = 0, cap = 0;
+  ~PsBuf() { free(p); }
+  size_t write(uint8_t c) override { return write(&c, 1); }
+  size_t write(const uint8_t *d, size_t k) override {
+    if (n + k + 1 > cap) {
+      size_t nc = max<size_t>(cap ? cap * 2 : 65536, n + k + 1);
+      char *q = (char *)(p ? ps_realloc(p, nc) : ps_malloc(nc));
+      if (!q) return 0;
+      p = q, cap = nc;
+    }
+    memcpy(p + n, d, k);
+    n += k;
+    p[n] = 0;
+    return k;
+  }
+  int available() override { return 0; }
+  int read() override { return -1; }
+  int peek() override { return -1; }
+  void flush() override {}
+};
+
+static bool getJsonFull(const char *url, JsonDocument &doc, JsonDocument &filter, const char *ua, char *err, size_t errN) {
+  WiFiClientSecure cli;
+  cli.setInsecure();
+  HTTPClient http;
+  http.setTimeout(15000);
+  http.setConnectTimeout(8000);
+  http.setUserAgent(ua);
+  if (!http.begin(cli, url)) {
+    snprintf(err, errN, "%s", tr("Błąd połączenia", "Connection error"));
+    return false;
+  }
+  http.addHeader("Accept", "application/json");
+  int code = http.GET();
+  lastHttp = code;
+  if (code != 200 && code != 203) {  // 203 = wersja API wycofywana, dane nadal poprawne
+    Serial.printf("[pogoda] HTTP %d %s\n", code, url);
+    snprintf(err, errN, "%s (%d)", code < 0 ? tr("Błąd połączenia", "Connection error") : tr("Błąd serwera", "Server error"), code);
+    http.end();
+    return false;
+  }
+  PsBuf buf;
+  int got = http.writeToStream(&buf);
+  http.end();
+  if (got <= 0 || !buf.n) {
+    snprintf(err, errN, "%s (%d)", tr("Przerwane pobieranie", "Download interrupted"), got);
+    return false;
+  }
+  DeserializationError e = deserializeJson(doc, buf.p, buf.n, DeserializationOption::Filter(filter));
+  if (e) {
+    Serial.printf("[pogoda] JSON: %s (%u B)\n", e.c_str(), (unsigned)buf.n);
+    snprintf(err, errN, "%s: %s", tr("Błędne dane", "Bad data"), e.c_str());
+    return false;
+  }
   return true;
 }
 
@@ -519,9 +585,20 @@ static bool fetchWeatherMet() {
   ts["data"]["next_6_hours"]["details"]["air_temperature_min"] = true;
   ts["data"]["next_12_hours"]["summary"]["symbol_code"] = true;
   JsonDocument d;
-  if (!getJson(u, d, &f, "User-Agent", MET_UA)) return false;
+  char err[48];
+  if (!getJsonFull(u, d, f, MET_UA, err, sizeof err)) {
+    DATA_LOCK();
+    strlcpy(weather.err, err, sizeof weather.err);
+    DATA_UNLOCK();
+    return false;
+  }
   JsonArray arr = d["properties"]["timeseries"];
-  if (arr.isNull() || !arr.size()) return false;
+  if (arr.isNull() || !arr.size()) {
+    DATA_LOCK();
+    strlcpy(weather.err, tr("Brak prognozy w odpowiedzi", "No forecast in the reply"), sizeof weather.err);
+    DATA_UNLOCK();
+    return false;
+  }
   bool F = cfg.fahrenheit;
   auto T = [F](float c) { return F ? c * 9 / 5 + 32 : c; };
   float wsK = F ? 2.23694f : 3.6f;  // m/s -> mph lub km/h
@@ -626,6 +703,8 @@ static bool fetchWeatherMet() {
   }
   w.uv = uv;
   w.valid = true;
+  w.err[0] = 0;
+  w.src = 0;
   w.updated = now;
   DATA_LOCK();
   weather = w;
@@ -634,7 +713,24 @@ static bool fetchWeatherMet() {
   return true;
 }
 
-static bool fetchWeather() { return cfg.wxSrc == 1 ? fetchWeatherOM() : fetchWeatherMet(); }
+// MET Norway domyślnie; gdy zawiedzie – zapasowo Open-Meteo, żeby ekran nie stał na „Pobieranie…”
+static bool fetchWeather() {
+  if (cfg.wxSrc == 0 && fetchWeatherMet()) return true;
+  char metErr[48];
+  strlcpy(metErr, weather.err, sizeof metErr);
+  bool ok = fetchWeatherOM();
+  DATA_LOCK();
+  if (ok) {
+    weather.src = 1;
+    if (cfg.wxSrc == 0) snprintf(weather.err, sizeof weather.err, "MET: %s", metErr);  // informacja dla panelu
+    else weather.err[0] = 0;
+  } else if (!weather.err[0] || cfg.wxSrc == 1) {
+    snprintf(weather.err, sizeof weather.err, "%s (%d)", tr("Błąd pobierania pogody", "Weather download error"), lastHttp);
+  }
+  DATA_UNLOCK();
+  if (!ok) Serial.printf("[pogoda] błąd: %s\n", weather.err);
+  return ok;
+}
 
 static bool fetchAir() {
   if (!cfg.aqOn) {
