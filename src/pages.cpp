@@ -2448,12 +2448,35 @@ static void runTransition(int dir) {
 
 static int currentView() {
   if (alarmOn) return 100;
+  if (usbSessionActive() && !uiHold) return 106;
   if (apMode && !launcherOpen) return 101;
   if (launcherOpen) return setPage >= 0 ? 200 + setPage * 4 + setSub : 102;
   if (showApInfo) return 103;
   if (showUpd) return 105;
   if (notifOn) return 104;
   return curPage * 1000 + (curPage == P_ALARMS ? 500 + alarmEdit : 0) + (curPage == P_CRYPTO || curPage == P_FX || curPage == P_STOCKS ? tickIdx : 0) + (curPage == P_PHOTO ? photoIdx * 37 : 0);
+}
+
+// Ekran trybu USB: urządzenie jest konfigurowane z komputera, reszta czeka
+static void drawUsbScreen() {
+  UI::bg();
+  const float cx = 160, cy = 66;
+  glow(cx, cy, 64, TH.accent, 70);
+  circle(cx, cy, 34, TH.card1, 230);
+  ring(cx, cy, 36, 2.5f, TH.accent, 200);
+  iconC(I30, IC_USB, cx, cy, TH.accent);
+  text(F20, tr("Połączono przez USB", "Connected over USB"), 160, 132, TH.text, AL_C);
+  text(F13, tr("Konfiguracja z komputera", "Setting up from a computer"), 160, 152, TH.text2, AL_C);
+  UI::card(20, 166, 280, 44, 12);
+  text(F11, tr("Pobieranie danych i animacje są wstrzymane,", "Data downloads and animations are paused,"), 160, 184, TH.text3, AL_C);
+  text(F11, tr("żeby ustawienia i wgrywanie działały szybciej.", "so settings and uploads work faster."), 160, 200, TH.text3, AL_C);
+  char b[64];
+  if (timeValid()) {
+    struct tm t = nowTm();
+    snprintf(b, sizeof b, "%02d:%02d  ·  v%s  ·  %s", t.tm_hour, t.tm_min, FW_VERSION,
+             WiFi.status() == WL_CONNECTED ? WiFi.SSID().c_str() : tr("bez Wi-Fi", "no Wi-Fi"));
+  } else snprintf(b, sizeof b, "v%s  ·  %s", FW_VERSION, WiFi.status() == WL_CONNECTED ? WiFi.SSID().c_str() : tr("bez Wi-Fi", "no Wi-Fi"));
+  text(F11, b, 160, 230, TH.text3, AL_C);
 }
 
 static void render() {
@@ -2465,6 +2488,7 @@ static void render() {
   transDir = 0;
   if (dir && prevBuf) memcpy(prevBuf, G::fb, 320 * 240 * 2);  // ostatnia wyświetlona klatka
   if (alarmOn) drawAlarm();
+  else if (usbSessionActive()) drawUsbScreen();
   else if (apMode && !launcherOpen) drawSetup();
   else if (launcherOpen && setPage >= 0) drawPageSettings();
   else if (launcherOpen) drawLauncher();
@@ -2512,6 +2536,7 @@ static void render() {
 static void handleTouch() {
   TouchEvent e = touchPoll();
   if (e.type == TE_NONE) return;
+  if (usbSessionActive() && !alarmOn) return;  // w trybie USB ekran tylko informuje
   lastInteraction = millis();
   needRedraw = true;
   if (cfg.touchBeep && !isNight()) soundTap();
@@ -2708,12 +2733,22 @@ void pagesLoop() {
     updateInstall();
     transDir = 2;
   }
+  {
+    static bool usbWas = false;
+    bool usbNow = usbSessionActive();
+    if (usbNow != usbWas) {
+      usbWas = usbNow;
+      transDir = 2;
+      needRedraw = true;
+      if (usbNow) launcherOpen = false, setPage = -1;
+    }
+  }
   if (!launcherOpen && !pageEnabled(curPage)) nextPage(1);
   uint8_t br = cfg.brightness;
   if (isNight() && !alarmOn && !notifOn && millis() - lastInteraction > 20000) br = cfg.nightBrightness;
   setBacklight(br);
 
-  bool busy = showUpd || alarmEdit >= 0 || launcherOpen || showApInfo || notifOn || alarmOn || apMode || (curPage == P_TIMER && tmRunning);
+  bool busy = usbSessionActive() || showUpd || alarmEdit >= 0 || launcherOpen || showApInfo || notifOn || alarmOn || apMode || (curPage == P_TIMER && tmRunning);
   uint32_t pageMs = cfg.pageInterval * 1000UL;
   bool ticker = curPage == P_CRYPTO || curPage == P_FX || curPage == P_STOCKS;
   bool carousel = groupCount() > 1 && inGroup(curPage);
@@ -2723,7 +2758,7 @@ void pagesLoop() {
   if ((cfg.autoRotate || carousel) && !busy && millis() - lastInteraction > idle && millis() - pageShownAt > pageMs) autoNext();
 
   // zmiana pozycji notowań / zdjęcia – przed rysowaniem, żeby zadziałało przejście
-  bool overlay = showUpd || launcherOpen || notifOn || showApInfo || apMode || alarmOn;
+  bool overlay = usbSessionActive() || showUpd || launcherOpen || notifOn || showApInfo || apMode || alarmOn;
   if (!overlay && (curPage == P_CRYPTO || curPage == P_FX || curPage == P_STOCKS)) tickAdvance(curPage, false);
   if (!overlay && curPage == P_PHOTO && !photos.empty() && photoShownAt && millis() - photoShownAt > cfg.photoInterval * 1000UL) {
     photoNext = true;
@@ -2738,6 +2773,7 @@ void pagesLoop() {
   else if (!overlay && curPage == P_CLOCK && cfg.showSeconds) gap = 200;
   else if (!overlay && curPage == P_TIMER && tmRunning) gap = tmMode == 1 ? 100 : 250;
   if (isNight() && !alarmOn) gap = max(gap, (uint32_t)1000);
+  if (usbSessionActive() && !alarmOn) gap = 1000;  // statyczny ekran, odświeżany raz na sekundę (zegar)
   int sec = timeValid() ? nowTm().tm_sec : (millis() / 1000) % 60;
   static uint32_t lastFrame = 0;
   // zabezpieczenie: jeśli klatka rysuje się dłużej, niż zakładano, zwolnij animacje

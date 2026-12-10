@@ -20,6 +20,9 @@
 #include <HTTPClient.h>
 #include <mbedtls/base64.h>
 
+volatile uint32_t usbSessionAt = 0;
+bool usbSessionActive() { return usbSessionAt && millis() - usbSessionAt < 8000; }  // panel pyta o stan co 5 s
+
 static const size_t MAX_LINE = 4 * 1024 * 1024;  // do ~3 MB danych (np. plik aktualizacji)
 
 // bufor rosnący w PSRAM
@@ -145,6 +148,7 @@ static void handleLine(Port &P) {
     body.n += outLen;
     P.got++;
     if (P.acks) P.s->printf("\n@LDK %s %d\n", P.id.c_str(), P.got);
+    usbSessionAt = millis() | 1;
     if (P.got < P.parts) return;  // czekamy na kolejną część
     P.wantBody = false;
     if (body.n != P.bodyLen) {  // coś zginęło po drodze – komputer powtórzy zapytanie
@@ -172,6 +176,14 @@ static void handleLine(Port &P) {
   P.parts = P.acks ? parts : 1;
   P.got = 0;
   P.body.clear();
+  if (!usbSessionActive()) needRedraw = true;  // pokaż ekran USB od razu
+  usbSessionAt = millis() | 1;
+  if (P.path == "/api/usb/end") {  // strona zamyka połączenie – wracamy od razu do normalnej pracy
+    usbSessionAt = 0;
+    needRedraw = true;
+    respond(P, P.id, 200, "text/plain", (const uint8_t *)"OK", 2);
+    return;
+  }
   if (len > 0) P.wantBody = true;
   else execute(P, nullptr, 0);
 }

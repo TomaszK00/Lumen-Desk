@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.16.0
+- **USB mode**: while the USB setup page is connected, the device pauses data downloads, page changes and animations and shows a “Connected over USB” screen, so settings and uploads get the device's full attention. Alarms still ring. Normal work resumes at once when you click ✕ on the page or close it, or 8 s after the last request
+
 ## 2.15.1
 - Fix: weather could stay on “Loading weather…”. The MET Norway forecast is now downloaded with HTTP/1.1 into memory first (chunked replies and HTTP 203 are handled) and then parsed
 - If MET Norway fails, the device falls back to Open-Meteo for that refresh, so the weather keeps working

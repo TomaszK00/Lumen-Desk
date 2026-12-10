@@ -185,6 +185,7 @@ function request(method, path, body, ctype, onProgress, timeout) {
 window.LD = { request };
 
 // ---------------- most: panel w ramce ↔ tunel ----------------
+window.addEventListener('pagehide', () => { try { if (alive) writer.write(enc.encode('@LDQ 0 GET /api/usb/end 0 - 0\n')); } catch (e) {} });
 window.addEventListener('message', async ev => {
   const m = ev.data;
   if (!m || m.ld !== 'req') return;
@@ -315,6 +316,7 @@ $('#go').onclick = async () => {
   try { await openPort(p); } catch (e) { $('#msg').innerHTML = '<span class="err">' + t('openfail') + '</span>'; log(String(e)); }
 };
 $('#disc').onclick = async () => {
+  try { await Promise.race([request('GET', '/api/usb/end', null, '', null, 1500), new Promise(r => setTimeout(r, 1600))]); } catch (e) {}
   await closePort();
   $('#frame').style.display = 'none'; $('#frame').srcdoc = '';
   $('#intro').style.display = ''; $('#disc').style.display = 'none';

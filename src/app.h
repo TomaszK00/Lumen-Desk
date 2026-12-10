@@ -6,7 +6,7 @@
 #include <ArduinoJson.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "2.15.1"
+#define FW_VERSION "2.16.0"
 #define FW_NAME "Lumen Desk"
 
 // ---------- Piny NM-CYD-C5 ----------
@@ -347,6 +347,9 @@ void pcDataUpdated();
 void themeChanged();
 bool anyAlarmOn();
 void usbConfigBegin();  // konfiguracja przez kabel USB (Web Serial)
+// Tryb USB: gdy strona USB jest połączona, pobieranie danych i animacje są wstrzymane, a ekran pokazuje stan połączenia
+extern volatile uint32_t usbSessionAt;
+bool usbSessionActive();
 // strażnik pętli głównej: restart, gdy pętla stoi > 45 s (poza długimi operacjami)
 extern volatile uint32_t loopBeat;
 extern volatile int longOps;

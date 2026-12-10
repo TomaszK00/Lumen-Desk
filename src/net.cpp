@@ -1032,7 +1032,7 @@ static void netTask(void *) {
   bool firstW = true, firstA = true, firstC = true, firstF = true, firstS = true;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(1000));
-    if (netPaused || apMode || WiFi.status() != WL_CONNECTED) continue;
+    if (netPaused || usbSessionActive() || apMode || WiFi.status() != WL_CONNECTED) continue;
     uint32_t now = millis();
     // aktualizacje: minutę po starcie, potem co 6 godzin (lub na żądanie)
     if (updCheckReq || (cfg.updCheck && timeValid() && now > 60000 &&
