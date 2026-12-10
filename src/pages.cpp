@@ -2687,6 +2687,12 @@ void themeChanged() {
 }
 
 void pagesLoop() {
+  if (usbRestartReq) {  // koniec sesji USB – uruchom ponownie z nowymi ustawieniami
+    soundStop();
+    drawSplash(tr("Uruchamianie ponowne…", "Restarting…"), tr("Koniec połączenia USB", "USB session ended"), -1);
+    delay(700);
+    ESP.restart();
+  }
   if (uiHold) return;  // po udanej aktualizacji czekamy na restart, ekran zostaje
   if (calibRequested) {
     calibRequested = false;

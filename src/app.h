@@ -349,6 +349,7 @@ bool anyAlarmOn();
 void usbConfigBegin();  // konfiguracja przez kabel USB (Web Serial)
 // Tryb USB: gdy strona USB jest połączona, pobieranie danych i animacje są wstrzymane, a ekran pokazuje stan połączenia
 extern volatile uint32_t usbSessionAt;
+extern volatile bool usbRestartReq;  // po rozłączeniu strony USB: czysty restart
 bool usbSessionActive();
 // strażnik pętli głównej: restart, gdy pętla stoi > 45 s (poza długimi operacjami)
 extern volatile uint32_t loopBeat;

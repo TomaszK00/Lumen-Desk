@@ -21,6 +21,7 @@
 #include <mbedtls/base64.h>
 
 volatile uint32_t usbSessionAt = 0;
+volatile bool usbRestartReq = false;
 bool usbSessionActive() { return usbSessionAt && millis() - usbSessionAt < 8000; }  // panel pyta o stan co 5 s
 
 static const size_t MAX_LINE = 4 * 1024 * 1024;  // do ~3 MB danych (np. plik aktualizacji)
@@ -179,9 +180,8 @@ static void handleLine(Port &P) {
   if (!usbSessionActive()) needRedraw = true;  // pokaż ekran USB od razu
   usbSessionAt = millis() | 1;
   if (P.path == "/api/usb/end") {  // strona zamyka połączenie – wracamy od razu do normalnej pracy
-    usbSessionAt = 0;
-    needRedraw = true;
     respond(P, P.id, 200, "text/plain", (const uint8_t *)"OK", 2);
+    usbRestartReq = true;  // urządzenie uruchomi się ponownie z zapisanymi ustawieniami
     return;
   }
   if (len > 0) P.wantBody = true;

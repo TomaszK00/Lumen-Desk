@@ -67,6 +67,7 @@ const T = {
   loading: ['Loading the panel…'],
   reboot: ['The device is restarting or was unplugged. I will reconnect automatically when it is back.'],
   openfail: ['Could not open the port – is another program using it?'],
+  restarted: ['Disconnected. The device restarts now with your new settings.'],
 };
 const t = k => T[k][0];
 document.querySelectorAll('[data-t]').forEach(e => e.textContent = t(e.dataset.t));
@@ -321,6 +322,7 @@ $('#disc').onclick = async () => {
   $('#frame').style.display = 'none'; $('#frame').srcdoc = '';
   $('#intro').style.display = ''; $('#disc').style.display = 'none';
   setStatus('', t('disconnected')); cover('');
+  $('#msg').textContent = t('restarted');
 };
 if (!('serial' in navigator)) $('#msg').innerHTML = '<span class="warn">' + t('nows') + '</span>';
 </script>

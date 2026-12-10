@@ -57,7 +57,7 @@ Plug Lumen Desk into a computer with a USB-C cable, open **[tomaszk00.github.io/
 
 <p align="center"><img src="docs/images/usb-setup.png" width="90%" alt="Setting up Lumen Desk over USB"></p>
 
-- While connected, the device pauses downloads and animations and shows a “Connected over USB” screen; it resumes when you disconnect.
+- While connected, the device pauses downloads and animations and shows a “Connected over USB” screen; after you disconnect (✕ or closing the page) it restarts with the new settings.
 - Works with both USB-C ports; the native USB port is much faster than the CH340 one.
 - Needs firmware 2.11.0 or newer, and Chrome or Edge on a desktop computer (Web Serial).
 - Offline? Open `docs/usb/index.html` (also attached to each release as `lumen-desk-usb.html`) straight from disk.
