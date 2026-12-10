@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.18.0
+- **Menu in pages**: the menu shows 8 tiles at a time (2 rows of 4) with bigger icons; switch pages with the arrows at the bottom or by swiping. It opens on the page with the current screen
+- **Carousel settings on the device**: new *Carousel* tile in the menu – turn the carousel on or off, set the step time and choose which screens it includes
+- The stocks screen now says where to add the Twelve Data key (web panel → Stocks)
+
 ## 2.17.2
 - Fix: weather, prices and update checks could fail with “Cannot reach the servers (-1)” because the device ran short of internal RAM for HTTPS. The large TLS buffers (2 × 16 kB) now live in PSRAM, the USB bridge task stack moved to PSRAM and the USB receive buffers are smaller, which frees roughly 50 kB of internal RAM
 - Diagnostics: the web panel's device status shows the largest free RAM block, the lowest free RAM since start and the last connection error (host, TLS/DNS reason and free RAM at that moment)

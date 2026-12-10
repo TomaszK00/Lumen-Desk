@@ -1518,16 +1518,21 @@ static void toggle(int x, int y, const char *icon, const char *lbl, bool on) {
   text(F11, lbl, x - w + 27, y + 15, on ? TH.bg0 : TH.text2);
 }
 
-static const int LCOLS = 5, LCW = 62, LX0 = 36, LY0 = 62, LRH = 56, LT = 15;  // LT = pół boku kafelka
+static const int LCOLS = 4, LCW = 72, LX0 = 52, LY0 = 70, LRH = 76, LT = 18;  // LT = pół boku kafelka
+static const int LPER = 8;                       // 8 kafelków na stronę menu (2 rzędy po 4)
+static const int LTILES = P_COUNT + 3;           // ekrany + Ekran, Dźwięk, Karuzela
+static const int LPAGES = (LTILES + LPER - 1) / LPER;
+static int launcherPg = 0;
 static int setPage = -1;  // ekran, którego ustawienia są otwarte w menu (-1 = siatka)
 static int setSub = 0;     // strona listy ustawień (po 4 wiersze)
-static const int SET_DISPLAY = 100, SET_AUDIO = 101;  // ustawienia ogólne: ekran i dźwięk
+static const int SET_DISPLAY = 100, SET_AUDIO = 101, SET_CAROUSEL = 102;  // ustawienia ogólne: ekran i dźwięk
 
 static int tileAt(int x, int y) {
-  if (y < 34 || y > 214) return -1;
-  int c = (x - (LX0 - LCW / 2)) / LCW, r = (y - (LY0 - 22)) / LRH;
-  int k = r * LCOLS + c;
-  if (c < 0 || c >= LCOLS || r < 0 || k >= P_COUNT + 2) return -1;
+  if (y < 40 || y > 188 || x < LX0 - LCW / 2) return -1;
+  int c = (x - (LX0 - LCW / 2)) / LCW, r = (y - (LY0 - 30)) / LRH;
+  if (c < 0 || c >= LCOLS || r < 0 || r > 1) return -1;
+  int k = launcherPg * LPER + r * LCOLS + c;
+  if (k >= LTILES) return -1;
   return k < P_COUNT ? ORDER[k] : SET_DISPLAY + (k - P_COUNT);
 }
 
@@ -1537,30 +1542,46 @@ static void drawLauncher() {
   text(F16, "Menu", 14, 23, TH.text);
   toggle(306, 6, IC_WIFI, "Hotspot", svcApOn);
   toggle(306 - textW(F11, "Hotspot") - 42, 6, IC_REFRESH, "Auto", cfg.autoRotate);
-  for (int k = 0; k < P_COUNT; k++) {
-    int i = ORDER[k];
-    int c = k % LCOLS, r = k / LCOLS;
+  if (launcherPg >= LPAGES) launcherPg = 0;
+  for (int slot = 0; slot < LPER; slot++) {
+    int k = launcherPg * LPER + slot;
+    if (k >= LTILES) break;
+    int c = slot % LCOLS, r = slot / LCOLS;
     int cx = LX0 + c * LCW, cy = LY0 + r * LRH;
+    if (k >= P_COUNT) {  // kafelki ustawień ogólnych: Ekran, Dźwięk, Karuzela
+      int j = k - P_COUNT;
+      rrect(cx - LT, cy - LT, 2 * LT, 2 * LT, 10, TH.card1, 230);
+      rrectStroke(cx - LT, cy - LT, 2 * LT, 2 * LT, 10, TH.accent, 200);
+      iconC(I16, j == 0 ? IC_SUNMOON : j == 1 ? IC_VOLUME : IC_REFRESH, cx, cy, TH.accent);
+      text(F11, j == 0 ? tr("Ekran", "Display") : j == 1 ? tr("Dźwięk", "Sound") : tr("Karuzela", "Carousel"), cx, cy + LT + 14, TH.text2, AL_C);
+      continue;
+    }
+    int i = ORDER[k];
     bool en = pageEnabled(i);
     uint16_t a = hex(PAGE_COL[i][0]), b = hex(PAGE_COL[i][1]);
-    if (i == curPage && en) glow(cx, cy, 28, a, 80);
-    rrectV(cx - LT, cy - LT, 2 * LT, 2 * LT, 9, en ? a : TH.card0, en ? b : TH.card1, en ? 255 : 200);
-    if (i == curPage) rrectStroke(cx - LT - 2, cy - LT - 2, 2 * LT + 4, 2 * LT + 4, 11, hex(0xFFFFFF), 200);
+    if (i == curPage && en) glow(cx, cy, 32, a, 80);
+    rrectV(cx - LT, cy - LT, 2 * LT, 2 * LT, 10, en ? a : TH.card0, en ? b : TH.card1, en ? 255 : 200);
+    if (i == curPage) rrectStroke(cx - LT - 2, cy - LT - 2, 2 * LT + 4, 2 * LT + 4, 12, hex(0xFFFFFF), 200);
     iconC(I16, PAGE_ICON[i], cx, cy, en ? hex(0xFFFFFF) : TH.text3);
-    if (!en) line(cx - 8, cy + 8, cx + 8, cy - 8, 1.6f, TH.text3, 200);  // przekreślenie = wyłączony
+    if (!en) line(cx - 9, cy + 9, cx + 9, cy - 9, 1.6f, TH.text3, 200);  // przekreślenie = wyłączony
     if (inGroup(i) && groupCount() > 1) circle(cx + LT - 2, cy - LT + 2, 3.5f, TH.accent2), ring(cx + LT - 2, cy - LT + 2, 3.5f, 1.2f, TH.bg0);
-    text(F11, cfg.lang == 1 ? PAGE_SHORT_EN[i] : PAGE_SHORT_PL[i], cx, cy + LT + 13, en ? TH.text2 : TH.text3, AL_C);
+    text(F11, cfg.lang == 1 ? PAGE_SHORT_EN[i] : PAGE_SHORT_PL[i], cx, cy + LT + 14, en ? TH.text2 : TH.text3, AL_C);
   }
-  // kafelki ustawień ogólnych: Ekran i Dźwięk
-  for (int j = 0; j < 2; j++) {
-    int k = P_COUNT + j, c = k % LCOLS, r = k / LCOLS;
-    int cx = LX0 + c * LCW, cy = LY0 + r * LRH;
-    rrect(cx - LT, cy - LT, 2 * LT, 2 * LT, 9, TH.card1, 230);
-    rrectStroke(cx - LT, cy - LT, 2 * LT, 2 * LT, 9, TH.accent, 200);
-    iconC(I16, j ? IC_VOLUME : IC_SUNMOON, cx, cy, TH.accent);
-    text(F11, j ? tr("Dźwięk", "Sound") : tr("Ekran", "Display"), cx, cy + LT + 13, TH.text2, AL_C);
+  // przewijanie stron menu: strzałki i kropki
+  for (int d = 0; d < 2; d++) {
+    float x0 = d ? 266 : 14;
+    UI::pill(x0, 196, 40, 26, TH.stroke, 60);
+    float mx = x0 + 20, my = 209;
+    float sx = d ? 1 : -1;
+    line(mx - 3 * sx, my - 6, mx + 3 * sx, my, 2.0f, TH.text);
+    line(mx + 3 * sx, my, mx - 3 * sx, my + 6, 2.0f, TH.text);
   }
-  text(F11, tr("Dotknij: włącz / wyłącz   ·   Przytrzymaj: ustawienia", "Tap: on / off   ·   Hold: settings"), 160, 228, TH.text3, AL_C);
+  for (int p = 0; p < LPAGES; p++) {
+    float dx = 160 + (p - (LPAGES - 1) / 2.0f) * 14;
+    if (p == launcherPg) UI::pill(dx - 7, 205, 14, 6, TH.accent, 255);
+    else circle(dx, 208, 3, TH.text3, 200);
+  }
+  text(F11, tr("Dotknij: wł. / wył.  ·  Przytrzymaj: ustawienia", "Tap: on / off  ·  Hold: settings"), 160, 234, TH.text3, AL_C);
 }
 
 static bool launcherTap(int x, int y) {
@@ -1578,6 +1599,12 @@ static bool launcherTap(int x, int y) {
       cfg.autoRotate = !cfg.autoRotate;
       configSave();
     }
+    launcherAt = millis();
+    return true;
+  }
+  if (y >= 190 && y <= 228 && (x < 70 || x > 250)) {  // strzałki stron menu
+    launcherPg = (launcherPg + (x > 250 ? 1 : LPAGES - 1)) % LPAGES;
+    transDir = x > 250 ? 1 : -1;
     launcherAt = millis();
     return true;
   }
@@ -1712,8 +1739,32 @@ static void locUse(int i) {
   netRequestRefresh();
 }
 
+// karuzela: przełącznik dla każdego ekranu (funkcje bez przechwytywania, więc szablon po numerze strony)
+template <int P> static int grpGet() { return (int)((cfg.groupMask >> ORDER[P]) & 1); }
+template <int P> static void grpSet(int v) {
+  if (v) cfg.groupMask |= 1u << ORDER[P];
+  else cfg.groupMask &= ~(1u << ORDER[P]);
+}
+typedef int (*GetFn)();
+typedef void (*SetFn)(int);
+static const GetFn GRP_GET[] = {grpGet<0>, grpGet<1>, grpGet<2>, grpGet<3>, grpGet<4>,  grpGet<5>, grpGet<6>,
+                                grpGet<7>, grpGet<8>, grpGet<9>, grpGet<10>, grpGet<11>, grpGet<12>};
+static const SetFn GRP_SET[] = {grpSet<0>, grpSet<1>, grpSet<2>, grpSet<3>, grpSet<4>,  grpSet<5>, grpSet<6>,
+                                grpSet<7>, grpSet<8>, grpSet<9>, grpSet<10>, grpSet<11>, grpSet<12>};
+static_assert(sizeof(GRP_GET) / sizeof(GRP_GET[0]) == P_COUNT, "karuzela: liczba ekranów");
+static const int V_GSEC[] = {0, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120};
+static const char *const L_GSEC_PL[] = {"jak strony", "5 s", "8 s", "10 s", "15 s", "20 s", "30 s", "45 s", "60 s", "90 s", "120 s"};
+static const char *const L_GSEC_EN[] = {"as pages", "5 s", "8 s", "10 s", "15 s", "20 s", "30 s", "45 s", "60 s", "90 s", "120 s"};
+
 static int rowsGeneral(int p, SRow *r) {
   int n = 0;
+  if (p == SET_CAROUSEL) {
+    r[n++] = {"Karuzela włączona", "Carousel on", [] { return (int)cfg.groupOn; }, [](int v) { cfg.groupOn = v; }, nullptr, nullptr, nullptr, 0, nullptr};
+    r[n++] = {"Przewijaj co", "Step every", [] { return (int)cfg.groupSec; }, [](int v) { cfg.groupSec = v; }, V_GSEC, L_GSEC_PL, L_GSEC_EN, 11, nullptr};
+    for (int k = 0; k < P_COUNT; k++)
+      r[n++] = {PAGE_PL[ORDER[k]], PAGE_EN[ORDER[k]], GRP_GET[k], GRP_SET[k], nullptr, nullptr, nullptr, 0, nullptr};
+    return n;
+  }
   if (p == SET_DISPLAY) {
     r[n++] = mkSlide("Jasność", "Brightness", [] { return (cfg.brightness * 100 + 127) / 255; },
                      [](int v) { cfg.brightness = max(5, v * 255 / 100); }, 5, 100, 5);
@@ -1807,7 +1858,7 @@ static int rowsFor(int p, SRow *r) {
 }
 
 static bool hasSettings(int p) {
-  SRow r[10];
+  SRow r[20];
   return rowsFor(p, r) > 1;
 }
 
@@ -1865,15 +1916,15 @@ static void drawPageSettings() {
   UI::bg();
   int p = setPage;
   bool gen = p >= SET_DISPLAY;
-  SRow r[10];
+  SRow r[20];
   int n = rowsFor(p, r);
   int pages = (n + SR_PER - 1) / SR_PER;
   if (setSub >= pages) setSub = pages - 1;
   if (gen) {
     rrect(12, 5, 28, 28, 8, TH.card1, 230);
     rrectStroke(12, 5, 28, 28, 8, TH.accent, 200);
-    iconC(I16, p == SET_DISPLAY ? IC_SUNMOON : IC_VOLUME, 26, 19, TH.accent);
-    text(F16, p == SET_DISPLAY ? tr("Ekran", "Display") : tr("Dźwięk", "Sound"), 48, 25, TH.text);
+    iconC(I16, p == SET_DISPLAY ? IC_SUNMOON : p == SET_AUDIO ? IC_VOLUME : IC_REFRESH, 26, 19, TH.accent);
+    text(F16, p == SET_DISPLAY ? tr("Ekran", "Display") : p == SET_AUDIO ? tr("Dźwięk", "Sound") : tr("Karuzela", "Carousel"), 48, 25, TH.text);
   } else {
     rrectV(12, 5, 28, 28, 8, hex(PAGE_COL[p][0]), hex(PAGE_COL[p][1]));
     iconC(I16, PAGE_ICON[p], 26, 19, hex(0xFFFFFF));
@@ -1919,7 +1970,7 @@ static void drawPageSettings() {
 
 // przewijanie stron ustawień gestem; zwraca false, gdy nie ma dokąd (wtedy gest zamyka ustawienia)
 static bool settingsSwipe(int dir) {
-  SRow r[10];
+  SRow r[20];
   int pages = (rowsFor(setPage, r) + SR_PER - 1) / SR_PER;
   int ns = setSub + dir;
   if (pages <= 1 || ns < 0 || ns >= pages) return false;
@@ -1940,7 +1991,7 @@ static void settingsTap(int x, int y) {
       return;
     }
     {
-      SRow rr[10];
+      SRow rr[20];
       if (rowsFor(setPage, rr) > SR_PER) {
         if (x < 57) {
           settingsSwipe(-1);
@@ -1966,7 +2017,7 @@ static void settingsTap(int x, int y) {
     }
     return;
   }
-  SRow r[10];
+  SRow r[20];
   int n = rowsFor(setPage, r);
   int row = (y - SR_Y0) / SR_STEP;
   int i = setSub * SR_PER + row;
@@ -2492,7 +2543,7 @@ static int currentView() {
   if (alarmOn) return 100;
   if (usbSessionActive() && !uiHold) return 106;
   if (apMode && !launcherOpen) return 101;
-  if (launcherOpen) return setPage >= 0 ? 200 + setPage * 4 + setSub : 102;
+  if (launcherOpen) return setPage >= 0 ? 200 + setPage * 4 + setSub : 90000 + launcherPg;
   if (showApInfo) return 103;
   if (showUpd) return 105;
   if (notifOn) return 104;
@@ -2629,6 +2680,13 @@ static void handleTouch() {
       launcherTap(e.x, e.y);
       return;
     }
+    if (e.type == TE_SWIPE_L || e.type == TE_SWIPE_R) {  // przesunięcie = następna / poprzednia strona menu
+      bool nx = e.type == TE_SWIPE_L;
+      launcherPg = (launcherPg + (nx ? 1 : LPAGES - 1)) % LPAGES;
+      transDir = nx ? 1 : -1;
+      launcherAt = millis();
+      return;
+    }
     if (e.type == TE_LONG) {
       int t = tileAt(e.x, e.y);
       if (t >= SET_DISPLAY || (t >= 0 && hasSettings(t))) {  // przytrzymanie ikony = ustawienia ekranu
@@ -2740,6 +2798,11 @@ void pagesLoop() {
     calibRequested = false;
     touchCalibrate();
     needRedraw = true;
+  }
+  {
+    static bool lw = false;  // menu otwiera się na stronie z bieżącym ekranem
+    if (launcherOpen && !lw) launcherPg = orderPos(curPage) / LPER;
+    lw = launcherOpen;
   }
   handleTouch();
   handleBootButton();

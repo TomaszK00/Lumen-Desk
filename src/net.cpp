@@ -991,7 +991,7 @@ static bool fetchStocks() {
   static StockData sd;
   if (!cfg.tdKey.length()) {
     DATA_LOCK();
-    strlcpy(stocks.err, tr("Brak klucza Twelve Data", "Twelve Data key missing"), sizeof(stocks.err));
+    strlcpy(stocks.err, tr("Dodaj klucz Twelve Data: panel WWW → Akcje", "Add a Twelve Data key: web panel → Stocks"), sizeof(stocks.err));
     DATA_UNLOCK();
     return false;
   }
