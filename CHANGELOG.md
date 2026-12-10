@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.18.1
+- Fix: installing an update from GitHub on the device ended with “Server returned an error”. GitHub redirects the download to another server (objects.githubusercontent.com) and the built-in redirect handling reused the old TLS connection. Each redirect now opens a fresh connection
+- The update error screen shows the HTTP code, and connection errors appear in the web panel's device status
+
 ## 2.18.0
 - **Menu in pages**: the menu shows 8 tiles at a time (2 rows of 4) with bigger icons; switch pages with the arrows at the bottom or by swiping. It opens on the page with the current screen
 - **Carousel settings on the device**: new *Carousel* tile in the menu – turn the carousel on or off, set the step time and choose which screens it includes

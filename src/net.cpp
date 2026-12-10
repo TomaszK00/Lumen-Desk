@@ -1,5 +1,6 @@
 // Wi-Fi (2.4 + 5 GHz), portal konfiguracyjny, NTP i pobieranie danych w tle
 #include "app.h"
+#include <memory>
 #include <esp_heap_caps.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -305,18 +306,45 @@ void updateInstall() {
   delay(300);  // niech zadanie sieciowe skończy bieżące zapytanie
   setBacklight(max<int>(cfg.brightness, 120));
   drawUpdateScreen(UPD_SRC_GITHUB, UPD_ST_CONNECT, 0, 0, upd.size, upd.latest.c_str());
-  WiFiClientSecure cli;
-  secureClient(cli);
-  HTTPClient http;
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  http.setTimeout(15000);
-  http.setConnectTimeout(10000);
-  http.setUserAgent("LumenDesk/" FW_VERSION);
-  if (!http.begin(cli, upd.url)) return updFail("Nie można połączyć", "Cannot connect");
-  int code = http.GET();
+  // GitHub przekierowuje plik (302) na inny serwer (objects.githubusercontent.com). Wbudowane śledzenie
+  // przekierowań w HTTPClient używa tego samego połączenia TLS i przy zmianie serwera potrafi zawieść,
+  // dlatego każde przekierowanie obsługujemy sami, z nowym, czystym połączeniem.
+  std::unique_ptr<WiFiClientSecure> cliP;
+  std::unique_ptr<HTTPClient> httpP;
+  String url = upd.url;
+  int code = 0;
+  for (int hop = 0; hop < 5; hop++) {
+    httpP.reset();
+    cliP.reset(new WiFiClientSecure());
+    secureClient(*cliP);
+    httpP.reset(new HTTPClient());
+    HTTPClient &h = *httpP;
+    h.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+    h.setTimeout(15000);
+    h.setConnectTimeout(10000);
+    h.setUserAgent("LumenDesk/" FW_VERSION);
+    const char *keys[] = {"Location"};
+    h.collectHeaders(keys, 1);
+    if (!h.begin(*cliP, url)) return updFail("Nie można połączyć", "Cannot connect");
+    code = h.GET();
+    lastHttp = code;
+    if (code < 0) noteConnErr(*cliP, url.c_str());
+    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+      url = h.header("Location");
+      h.end();
+      Serial.printf("[upd] przekierowanie %d → %.60s…\n", code, url.c_str());
+      if (!url.startsWith("https://")) break;
+      continue;
+    }
+    break;
+  }
+  HTTPClient &http = *httpP;
   if (code != 200) {
     http.end();
-    return updFail("Serwer odpowiedział błędem", "Server returned an error");
+    char pl[64], en[64];
+    snprintf(pl, sizeof pl, "Serwer odpowiedział błędem (%d)", code);
+    snprintf(en, sizeof en, "Server returned an error (%d)", code);
+    return updFail(pl, en);
   }
   int len = http.getSize();
   if (len <= 0) len = upd.size;
