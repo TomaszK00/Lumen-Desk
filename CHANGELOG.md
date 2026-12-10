@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.17.0
+- **Saved locations**: keep up to 6 weather locations in the web panel (Weather tab → *My locations*) and switch between them with one click, or on the device in the Weather screen settings (menu → hold the Weather icon → *Location*)
+- **Clock card interval**: type any value from 1 to 120 s in the web panel; on the device the − / + buttons step by 1 s up to 10 s, by 5 s up to 60 s and by 10 s above that
+- **USB page**: one header instead of two – logo, *Lumen Desk*, a green *USB* badge and a **Save & disconnect USB** button that saves all settings, ends the session and restarts the device
+- Fix: the device could stay on its last screen instead of showing “Connected over USB”. The USB page now sends a heartbeat every 2 s, the session check is safe against the USB task updating it mid-read, and USB mode lasts 10 s after the last message
+- The USB page warns when the device runs firmware older than 2.17.0; `/api/status` reports `usb` (USB mode on/off)
+
 ## 2.16.0
 - **USB mode**: while the USB setup page is connected, the device pauses data downloads, page changes and animations and shows a “Connected over USB” screen, so settings and uploads get the device's full attention. Alarms still ring. When you click ✕ on the page or close it, the device restarts cleanly with the new settings; if the cable is just unplugged, normal work resumes 8 s after the last request
 

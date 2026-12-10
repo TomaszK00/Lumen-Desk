@@ -134,6 +134,7 @@ static void handleUpdInstall() {
 static void handleStatus() {
   JsonDocument d;
   d["fw"] = FW_VERSION;
+  d["usb"] = usbSessionActive();
   updJson(d["upd"].to<JsonObject>());
   char tb[32] = "--:--";
   if (timeValid()) {

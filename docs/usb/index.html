@@ -18,6 +18,7 @@ button.sec{background:var(--card2);color:var(--tx)}button:disabled{opacity:.5;cu
 h1{font-size:24px;margin:0 0 6px}p{color:var(--tx2);margin:8px 0}ol{color:var(--tx2);padding-left:20px}li{margin:4px 0}
 .warn{color:#fbbf24}.err{color:var(--bad)}code{background:var(--card2);padding:1px 6px;border-radius:6px;color:var(--tx)}
 #frame{display:none;width:100%;height:calc(100% - 53px);border:0}
+body.panel #bar{display:none}body.panel #frame{height:100%}body.panel #cover{inset:0}
 #cover{position:fixed;inset:53px 0 0;background:rgba(11,16,24,.85);display:none;place-items:center;text-align:center;padding:20px}
 #cover div{max-width:420px}.spin{width:34px;height:34px;border:3px solid var(--card2);border-top-color:var(--ac);border-radius:50%;margin:0 auto 14px;animation:s 1s linear infinite}
 @keyframes s{to{transform:rotate(360deg)}}
@@ -26,7 +27,7 @@ h1{font-size:24px;margin:0 0 6px}p{color:var(--tx2);margin:8px 0}ol{color:var(--
 </head>
 <body>
 <div id="bar"><div class="logo">L</div><b>Lumen Desk</b><span style="color:var(--tx2)">· USB</span>
-  <span id="st"><span class="dot" id="dot"></span><span id="stt"></span><button class="sec" id="disc" style="display:none;padding:6px 12px">✕</button></span></div>
+  <span id="st"><span class="dot" id="dot"></span><span id="stt"></span><button class="sec" id="disc" style="display:none;padding:6px 12px">Disconnect USB</button></span></div>
 
 <div id="intro">
   <div class="card">
@@ -68,6 +69,7 @@ const T = {
   reboot: ['The device is restarting or was unplugged. I will reconnect automatically when it is back.'],
   openfail: ['Could not open the port – is another program using it?'],
   restarted: ['Disconnected. The device restarts now with your new settings.'],
+  ending: ['Saving and disconnecting…'],
 };
 const t = k => T[k][0];
 document.querySelectorAll('[data-t]').forEach(e => e.textContent = t(e.dataset.t));
@@ -81,7 +83,7 @@ let port = null, reader = null, writer = null, alive = false, wanted = false;
 let rx = '', expect = null, nextId = 1;
 const pending = new Map(), acks = new Map();
 const PART = 3072;  // bytes per body line; the device confirms each line (@LDK) before the next one is sent
-let queue = Promise.resolve();
+let queue = Promise.resolve(), inflight = 0, devFw = '';
 const enc = new TextEncoder();
 
 function b64enc(u8) {
@@ -167,6 +169,8 @@ function requestOnce(method, path, u8, ctype, onProgress, timeout) {
 function request(method, path, body, ctype, onProgress, timeout) {
   const u8 = body ? (body instanceof Uint8Array ? body : new Uint8Array(body)) : null;
   const run = async () => {
+    inflight++;
+    try {
     let err;
     for (let attempt = 0; attempt < 3; attempt++) {  // retry when a frame got damaged on the way
       try {
@@ -178,17 +182,21 @@ function request(method, path, body, ctype, onProgress, timeout) {
       catch (e) { err = e; if (!alive || /not connected|disconnected/.test(e.message)) break; log('retry ' + path + ': ' + e.message); }
     }
     throw err;
+    } finally { inflight--; }
   };
   const p = queue.then(run, run);
   queue = p.catch(() => {});
   return p;
 }
 window.LD = { request };
+// heartbeat: keeps the device in USB mode while this page is connected (only when nothing else is being sent)
+setInterval(() => { if (alive && !inflight && $('#frame').style.display === 'block') request('GET', '/api/usb/ping', null, '', null, 3000).catch(() => {}); }, 2000);
 
 // ---------------- most: panel w ramce ↔ tunel ----------------
 window.addEventListener('pagehide', () => { try { if (alive) writer.write(enc.encode('@LDQ 0 GET /api/usb/end 0 - 0\n')); } catch (e) {} });
 window.addEventListener('message', async ev => {
   const m = ev.data;
+  if (m && m.ld === 'end') { disconnect(); return; }
   if (!m || m.ld !== 'req') return;
   const src = ev.source;
   try {
@@ -239,22 +247,34 @@ document.addEventListener('click',async e=>{const a=e.target.closest&&e.target.c
  try{const r=await call('GET',pathOf(a.getAttribute('href')),null,'');const o=URL.createObjectURL(new Blob([r.body],{type:r.ctype||''}));
  const d=document.createElement('a');d.href=o;d.download=a.getAttribute('download')||'download';document.body.appendChild(d);d.click();d.remove();
  setTimeout(()=>URL.revokeObjectURL(o),30000)}catch(x){alert(x.message)}},true);
+function hdr(){const h=document.querySelector('header h1');if(!h||document.getElementById('ldUsb'))return;
+ const en=(typeof LANG!=='undefined')?!!LANG:document.documentElement.lang==='en';
+ const st=document.createElement('style');st.textContent='#ldUsb{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;letter-spacing:.04em;color:#3fdc78;background:#3fdc781f;border:1px solid #3fdc7855;border-radius:999px;padding:3px 10px}#ldUsb i{width:7px;height:7px;border-radius:50%;background:#3fdc78;box-shadow:0 0 6px #3fdc78}#ldEnd{border:0;border-radius:8px;padding:6px 12px;font:600 13px system-ui,sans-serif;background:#21262d;color:#e6edf3;cursor:pointer;white-space:nowrap}#ldEnd:hover{background:#00c8ff;color:#04121f}#ldEnd:disabled{opacity:.6;cursor:default}#ldOld{font-size:12px;color:#fbbf24}';document.head.appendChild(st);
+ const c=document.createElement('span');c.id='ldUsb';c.innerHTML='<i></i>USB';c.title=en?'Connected over USB':'Połączono przez USB';
+ const b=document.createElement('button');b.id='ldEnd';b.type='button';b.textContent=en?'💾 Save & disconnect USB':'💾 Zapisz i rozłącz USB';
+ b.title=en?'Saves all settings, ends the USB session and restarts the device':'Zapisuje wszystkie ustawienia, kończy połączenie USB i uruchamia urządzenie ponownie';
+ b.onclick=async()=>{b.disabled=true;let ok=true;try{if(typeof save==='function')ok=await save()}catch(e){}if(ok===false){b.disabled=false;return}parent.postMessage({ld:'end'},'*')};
+ h.after(c,b);
+ const fw=window.LD_FW||'';if(fw&&OLD){const o=document.createElement('span');o.id='ldOld';o.textContent=en?('⚠ firmware '+fw+' – USB mode needs 2.17.0+'):('⚠ oprogramowanie '+fw+' – tryb USB wymaga 2.17.0+');b.after(o)}}
+if(document.readyState==='loading')addEventListener('DOMContentLoaded',hdr);else hdr();
 })();<\/script>`;
 
 async function loadPanel() {
   cover(t('loading'));
   const r = await request('GET', '/', null, '', null, 30000);
   let html = new TextDecoder().decode(r.body);
-  html = html.replace(/<head>/i, '<head>' + SHIM);
+  const old = devFw && cmpVer(devFw, '2.17.0') < 0;
+  html = html.replace(/<head>/i, '<head><script>window.LD_FW=' + JSON.stringify(devFw) + ';var OLD=' + old + ';<\/script>' + SHIM);
   $('#frame').srcdoc = html;
   $('#frame').style.display = 'block';
   $('#intro').style.display = 'none';
+  document.body.classList.add('panel');
   $('#frame').onload = () => cover('');
 }
 
 async function waitDevice(tries) {
   for (let i = 0; i < tries; i++) {
-    try { const r = await request('GET', '/api/status', null, '', null, 3000); if (r.status === 200) return true; } catch (e) {}
+    try { const r = await request('GET', '/api/status', null, '', null, 3000); if (r.status === 200) { try { devFw = JSON.parse(new TextDecoder().decode(r.body)).fw || ''; } catch (x) {} return true; } } catch (e) {}
     if (!alive) return false;
     await new Promise(r => setTimeout(r, 1000));
   }
@@ -300,6 +320,7 @@ function lost() {
   try { writer && writer.releaseLock(); } catch (e) {}
   setStatus('', t('disconnected'));
   if (wanted) cover(t('reboot'));
+  else document.body.classList.remove('panel');
 }
 
 // the device is back (e.g. after a restart) – reconnect
@@ -316,14 +337,21 @@ $('#go').onclick = async () => {
   try { p = await navigator.serial.requestPort(); } catch (e) { return; }
   try { await openPort(p); } catch (e) { $('#msg').innerHTML = '<span class="err">' + t('openfail') + '</span>'; log(String(e)); }
 };
-$('#disc').onclick = async () => {
+function cmpVer(a, b) { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; }
+let ending = false;
+async function disconnect() {
+  if (ending) return; ending = true;
+  cover(t('ending'));
   try { await Promise.race([request('GET', '/api/usb/end', null, '', null, 1500), new Promise(r => setTimeout(r, 1600))]); } catch (e) {}
   await closePort();
   $('#frame').style.display = 'none'; $('#frame').srcdoc = '';
   $('#intro').style.display = ''; $('#disc').style.display = 'none';
   setStatus('', t('disconnected')); cover('');
   $('#msg').textContent = t('restarted');
-};
+  document.body.classList.remove('panel');
+  ending = false;
+}
+$('#disc').onclick = disconnect;
 if (!('serial' in navigator)) $('#msg').innerHTML = '<span class="warn">' + t('nows') + '</span>';
 </script>
 </body>

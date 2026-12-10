@@ -992,7 +992,7 @@ static void clockSlide(int &kind, int &idx) {
   int total = cnt[0] + cnt[1] + cnt[2] + cnt[3];
   kind = idx = 0;
   if (!total) return;  // nic gotowego – pogoda (albo „pobieranie…”)
-  int slot = (int)((time(nullptr) / max<int>(3, cfg.clockCardSec)) % total);
+  int slot = (int)((time(nullptr) / max<int>(1, cfg.clockCardSec)) % total);
   for (int k = 0; k < 4; k++) {
     if (slot < cnt[k]) {
       kind = k, idx = slot;
@@ -1618,6 +1618,7 @@ struct SRow {
   int lo = 0, hi = 100, step = 1;   // zakres dla suwaka i kroków
   bool wrap = false;                // kroki zawijane (np. godziny)
   bool time = false;                // wartość w minutach doby (HH:MM)
+  const char *unit = nullptr;       // dopisek do wartości kroków (np. " s")
 };
 enum { K_TOG = 0, K_SLIDE = 1, K_STEP = 2, K_ACT = 3 };
 
@@ -1637,8 +1638,6 @@ static const char *const L_SND_EN[] = {"simple", "synthesizer"};
 static const int V_CARD[] = {1, 2, 4, 8, 3, 5, 9, 15};
 static const char *const L_CARD_PL[] = {"pogoda", "krypto", "spółki", "waluty", "pogoda + krypto", "pogoda + spółki", "pogoda + waluty", "wszystko"};
 static const char *const L_CARD_EN[] = {"weather", "crypto", "stocks", "currencies", "weather + crypto", "weather + stocks", "weather + FX", "everything"};
-static const int V_CSEC[] = {5, 8, 10, 15, 30, 60};
-static const char *const L_CSEC[] = {"5 s", "8 s", "10 s", "15 s", "30 s", "60 s"};
 static const char *const L_FACE_PL[] = {"cyfrowy", "tarcza"};
 static const char *const L_FACE_EN[] = {"digital", "analog"};
 static const int V_SR[] = {0, 1, 2};
@@ -1675,6 +1674,42 @@ static SRow mkTime(const char *pl, const char *en, int (*g)(), void (*st)(int), 
   SRow r = {pl, en, g, st, nullptr, nullptr, nullptr, 0, nullptr};
   r.kind = K_STEP, r.lo = 0, r.hi = 1440 - step, r.step = step, r.wrap = true, r.time = true;
   return r;
+}
+
+// krok zależny od wartości: 1 s do 10 s, potem 5 s, od 60 s co 10 s
+static int smartStep(int v, bool up) {
+  if (up) return v < 10 ? 1 : v < 60 ? 5 : 10;
+  return v <= 10 ? 1 : v <= 60 ? 5 : 10;
+}
+
+// zapisane lokalizacje jako lista wyboru (nazwy budowane przy rysowaniu)
+static int V_LOC[MAX_LOCS];
+static char L_LOCB[MAX_LOCS][20];
+static const char *L_LOC[MAX_LOCS];
+static int locPrep() {
+  for (int i = 0; i < cfg.locCount; i++) {
+    V_LOC[i] = i;
+    const String &nm = cfg.locs[i].n;
+    if (nm.length() <= 16) snprintf(L_LOCB[i], sizeof L_LOCB[i], "%s", nm.c_str());
+    else {  // przytnij po pełnym znaku UTF-8
+      int k = 15;
+      while (k > 0 && (nm[k] & 0xC0) == 0x80) k--;
+      snprintf(L_LOCB[i], sizeof L_LOCB[i], "%.*s…", k, nm.c_str());
+    }
+    L_LOC[i] = L_LOCB[i];
+  }
+  return cfg.locCount;
+}
+static int locCurrent() {
+  for (int i = 0; i < cfg.locCount; i++)
+    if (fabsf(cfg.locs[i].a - cfg.lat) < 0.0005f && fabsf(cfg.locs[i].o - cfg.lon) < 0.0005f) return i;
+  return -1;
+}
+static void locUse(int i) {
+  if (i < 0 || i >= cfg.locCount) return;
+  cfg.city = cfg.locs[i].n, cfg.lat = cfg.locs[i].a, cfg.lon = cfg.locs[i].o;
+  weather.valid = false;  // stare dane dotyczą innego miejsca
+  netRequestRefresh();
 }
 
 static int rowsGeneral(int p, SRow *r) {
@@ -1716,13 +1751,19 @@ static int rowsFor(int p, SRow *r) {
       r[n++] = {"Wygląd", "Style", [] { return (int)cfg.clockFace; }, [](int v) { cfg.clockFace = v; }, V_C7, L_FACE_PL, L_FACE_EN, 2, nullptr};
       r[n++] = {"Pod zegarem", "Below the clock", [] { return (int)cfg.clockCard; }, [](int v) { cfg.clockCard = v; }, V_CARD, L_CARD_PL, L_CARD_EN, 8,
                 [] { netRequestRefresh(); }};
-      r[n++] = {"Zmiana co", "Switch every", [] { return (int)cfg.clockCardSec; }, [](int v) { cfg.clockCardSec = v; }, V_CSEC, L_CSEC, L_CSEC, 6, nullptr};
+      {
+        SRow c = {"Zmiana co", "Switch every", [] { return (int)cfg.clockCardSec; }, [](int v) { cfg.clockCardSec = v; }, nullptr, nullptr, nullptr, 0, nullptr};
+        c.kind = K_STEP, c.lo = 1, c.hi = 120, c.step = 0, c.unit = " s";
+        r[n++] = c;
+      }
       r[n++] = {"Format 24-godzinny", "24-hour clock", [] { return (int)cfg.h24; }, [](int v) { cfg.h24 = v; }, nullptr, nullptr, nullptr, 0, nullptr};
       r[n++] = {"Pasek sekund", "Seconds bar", [] { return (int)cfg.showSeconds; }, [](int v) { cfg.showSeconds = v; }, nullptr, nullptr, nullptr, 0, nullptr};
       r[n++] = {"Informacje o pogodzie", "Weather details", [] { return (int)cfg.clockInfo; }, [](int v) { cfg.clockInfo = v; }, V_CI, L_CI_PL, L_CI_EN, 4, nullptr};
       break;
     case P_WEATHER:
     case P_FORECAST:
+      if (locPrep() >= 2)
+        r[n++] = {"Lokalizacja", "Location", [] { return locCurrent(); }, [](int v) { locUse(v); }, V_LOC, L_LOC, L_LOC, cfg.locCount, nullptr};
       r[n++] = {"Jednostki", "Units", [] { return (int)cfg.fahrenheit; }, [](int v) { cfg.fahrenheit = v; }, V_UNIT, L_UNIT, L_UNIT, 2, netRequestRefresh};
       break;
     case P_CRYPTO:
@@ -1799,7 +1840,7 @@ static void drawSettingRow(const SRow &r, int y) {
     text(F13B, buf, 300, y + 22, TH.accent, AL_R);
   } else if (r.kind == K_STEP) {
     if (r.time) snprintf(buf, sizeof buf, "%02d:%02d", v / 60, v % 60);
-    else snprintf(buf, sizeof buf, "%d", v);
+    else snprintf(buf, sizeof buf, "%d%s", v, r.unit ? r.unit : "");
     UI::pill(186, y + 6, 26, 22, TH.stroke, 45);
     iconC(I16, IC_MINUS, 199, y + 17, TH.text);
     text(F13B, buf, 243, y + 22, TH.accent, AL_C);
@@ -1944,7 +1985,8 @@ static void settingsTap(int x, int y) {
     else nv = w.lo + ((x - 150) * (w.hi - w.lo) + 53) / 106 / w.step * w.step;
     w.set(constrain(nv, w.lo, w.hi));
   } else if (w.kind == K_STEP) {
-    int nv = v + (x < 230 ? -w.step : w.step);
+    int st = w.step ? w.step : smartStep(v, x >= 230);
+    int nv = v + (x < 230 ? -st : st);
     if (w.wrap) nv = (nv - w.lo + (w.hi - w.lo + w.step)) % (w.hi - w.lo + w.step) + w.lo;
     w.set(constrain(nv, w.lo, w.hi));
   } else if (!w.vals) {

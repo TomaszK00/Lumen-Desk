@@ -22,7 +22,15 @@
 
 volatile uint32_t usbSessionAt = 0;
 volatile bool usbRestartReq = false;
-bool usbSessionActive() { return usbSessionAt && millis() - usbSessionAt < 8000; }  // panel pyta o stan co 5 s
+// strona USB wysyła sygnał życia co 2 s (/api/usb/ping), panel dodatkowo pyta o stan co 5 s
+bool usbSessionActive() {
+  uint32_t at = usbSessionAt;  // jeden odczyt – zadanie mostu może go zmienić w trakcie
+  return at && (int32_t)(millis() - at) < 10000;
+}
+static inline void usbMark() {
+  if (!usbSessionActive()) needRedraw = true;  // pokaż ekran USB od razu
+  usbSessionAt = millis() | 1;
+}
 
 static const size_t MAX_LINE = 4 * 1024 * 1024;  // do ~3 MB danych (np. plik aktualizacji)
 
@@ -149,7 +157,7 @@ static void handleLine(Port &P) {
     body.n += outLen;
     P.got++;
     if (P.acks) P.s->printf("\n@LDK %s %d\n", P.id.c_str(), P.got);
-    usbSessionAt = millis() | 1;
+    usbMark();
     if (P.got < P.parts) return;  // czekamy na kolejną część
     P.wantBody = false;
     if (body.n != P.bodyLen) {  // coś zginęło po drodze – komputer powtórzy zapytanie
@@ -177,8 +185,11 @@ static void handleLine(Port &P) {
   P.parts = P.acks ? parts : 1;
   P.got = 0;
   P.body.clear();
-  if (!usbSessionActive()) needRedraw = true;  // pokaż ekran USB od razu
-  usbSessionAt = millis() | 1;
+  usbMark();
+  if (P.path == "/api/usb/ping") {  // sygnał życia strony USB – utrzymuje tryb USB
+    respond(P, P.id, 200, "text/plain", (const uint8_t *)"OK", 2);
+    return;
+  }
   if (P.path == "/api/usb/end") {  // strona zamyka połączenie – wracamy od razu do normalnej pracy
     respond(P, P.id, 200, "text/plain", (const uint8_t *)"OK", 2);
     usbRestartReq = true;  // urządzenie uruchomi się ponownie z zapisanymi ustawieniami

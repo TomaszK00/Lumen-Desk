@@ -59,7 +59,7 @@ curl "http://lumendesk.local/api/notify?title=Door&text=Someone%20is%20at%20the%
 | `GET /api/hotspot?on=1\|0` | Service hotspot on or off |
 | `GET /api/alarm/stop` | Stop a ringing alarm |
 | `GET /api/update/check` | Ask GitHub for the latest release now; returns `current`, `latest`, `avail`, `notes`, `code` |
-| *(USB)* | Every endpoint is also reachable over the serial port: send `@LDQ <id> <METHOD> <path> <len> <content-type|->` + newline, then the body in base64 on one line if `len` > 0; the reply is `@LDR <id> <status> <content-type> <len>` + newline + body in base64. See `src/usbcfg.cpp` and `docs/usb/index.html` |
+| *(USB)* | Every endpoint is also reachable over the serial port: send `@LDQ <id> <METHOD> <path> <len> <content-type|->` + newline, then the body in base64 on one line if `len` > 0; the reply is `@LDR <id> <status> <content-type> <len>` + newline + body in base64. See `src/usbcfg.cpp` and `docs/usb/index.html`. Serial-only paths: `/api/usb/ping` (heartbeat, keeps USB mode on) and `/api/usb/end` (ends the session and restarts the device). `GET /api/status` reports `usb: true` while USB mode is on. The config holds `locs` – up to 6 saved locations `[{n, a, o}]` (name, latitude, longitude) – and `clockCardSec` (1–120) |
 | `POST /api/update/install` | Download and install the available update (progress on the device screen, then restart) |
 | `POST /api/calibrate` | Start touch calibration |
 | `POST /api/reboot` | Restart |

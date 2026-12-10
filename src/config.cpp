@@ -75,6 +75,11 @@ void configToJson(JsonDocument &d, bool withSecrets) {
   d["clockFace"] = cfg.clockFace;
   d["clockCard"] = cfg.clockCard;
   d["clockCardSec"] = cfg.clockCardSec;
+  JsonArray lc = d["locs"].to<JsonArray>();
+  for (int i = 0; i < cfg.locCount; i++) {
+    JsonObject o = lc.add<JsonObject>();
+    o["n"] = cfg.locs[i].n, o["a"] = cfg.locs[i].a, o["o"] = cfg.locs[i].o;
+  }
   d["updCheck"] = cfg.updCheck;
   JsonArray al = d["alarms"].to<JsonArray>();
   for (int i = 0; i < cfg.alarmCount; i++) {
@@ -193,7 +198,19 @@ void configFromJson(JsonVariantConst d) {
   cfg.clockCard &= 15;
   if (!cfg.clockCard) cfg.clockCard = 1;
   get(d, "clockCardSec", cfg.clockCardSec);
-  cfg.clockCardSec = constrain(cfg.clockCardSec, 3, 120);
+  cfg.clockCardSec = constrain(cfg.clockCardSec, 1, 120);
+  if (d["locs"].is<JsonArrayConst>()) {
+    cfg.locCount = 0;
+    for (JsonObjectConst o : d["locs"].as<JsonArrayConst>()) {
+      if (cfg.locCount >= MAX_LOCS) break;
+      LocCfg &l = cfg.locs[cfg.locCount];
+      l.n = o["n"] | "";
+      if (l.n.length() > 32) l.n = l.n.substring(0, 32);
+      l.a = o["a"] | 0.0f, l.o = o["o"] | 0.0f;
+      if (!l.n.length() || fabsf(l.a) > 90 || fabsf(l.o) > 180) continue;
+      cfg.locCount++;
+    }
+  }
   get(d, "updCheck", cfg.updCheck);
   if (cfg.clockFace > 1) cfg.clockFace = 0;
   if (d["alarms"].is<JsonArrayConst>()) {

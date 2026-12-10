@@ -6,7 +6,7 @@
 #include <ArduinoJson.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "2.16.0"
+#define FW_VERSION "2.17.0"
 #define FW_NAME "Lumen Desk"
 
 // ---------- Piny NM-CYD-C5 ----------
@@ -56,6 +56,11 @@ enum PageId : uint8_t {
 
 // ---------- Konfiguracja ----------
 #define MAX_ALARMS 5
+#define MAX_LOCS 6
+struct LocCfg {
+  String n;
+  float a = 0, o = 0;
+};
 enum AlarmMode : uint8_t { AM_DAILY = 0, AM_DAYS = 1, AM_ONCE = 2 };
 struct AlarmCfg {
   bool on = true;
@@ -77,6 +82,8 @@ struct Config {
   // Lokalizacja / czas
   String city = "London";
   float lat = 51.5074f, lon = -0.1278f;
+  LocCfg locs[MAX_LOCS];  // zapisane lokalizacje do szybkiego wyboru
+  uint8_t locCount = 0;
   String tzName = "Europe/London";
   String tz = "GMT0BST,M3.5.0/1,M10.5.0";
   bool h24 = true;
