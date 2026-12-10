@@ -50,36 +50,25 @@ h1{font-size:24px;margin:0 0 6px}p{color:var(--tx2);margin:8px 0}ol{color:var(--
 <div id="cover"><div><div class="spin"></div><div id="covt"></div></div></div>
 
 <script>
-const PL = (navigator.language || '').toLowerCase().startsWith('pl');
 const T = {
-  title: ['Konfiguracja przez kabel USB', 'Set up over a USB cable'],
-  lead: ['Ten sam panel co przez Wi-Fi, ale przez kabel – działa także wtedy, gdy urządzenie nie jest połączone z siecią.',
-         'The same panel as over Wi-Fi, but through the cable – it also works when the device is not connected to a network.'],
-  connect: ['🔌 Połącz z urządzeniem', '🔌 Connect to the device'],
-  s1: ['Podłącz Lumen Desk kablem USB-C do komputera (najlepiej do złącza z natywnym USB – jest szybsze).',
-       'Plug Lumen Desk into the computer with a USB-C cable (preferably the native USB port – it is faster).'],
-  s2: ['Zamknij inne programy, które mogą używać portu (Arduino IDE, monitor portu, esptool).',
-       'Close other programs that may use the port (Arduino IDE, serial monitor, esptool).'],
-  s3: ['Kliknij „Połącz z urządzeniem” i wybierz port (np. „USB JTAG/serial debug unit” albo „USB-SERIAL CH340”).',
-       'Click “Connect to the device” and pick the port (e.g. “USB JTAG/serial debug unit” or “USB-SERIAL CH340”).'],
-  s4: ['Po chwili otworzy się panel. Zmiany zapisują się w urządzeniu tak samo jak przez Wi-Fi.',
-       'The panel opens after a moment. Changes are saved on the device just like over Wi-Fi.'],
-  note: ['Wymaga przeglądarki Chrome lub Edge na komputerze oraz Lumen Desk w wersji 2.11.0 lub nowszej.',
-         'Needs Chrome or Edge on a computer and Lumen Desk 2.11.0 or newer.'],
-  nows: ['Ta przeglądarka nie obsługuje Web Serial. Użyj Chrome albo Edge na komputerze.',
-         'This browser does not support Web Serial. Use Chrome or Edge on a computer.'],
-  waiting: ['Czekam na odpowiedź urządzenia…', 'Waiting for the device…'],
-  noresp: ['Urządzenie nie odpowiada. Sprawdź, czy ma wersję 2.11.0 lub nowszą, czy port nie jest zajęty i czy wybrano właściwy port. Jeśli przed chwilą je włączono, poczekaj aż połączy się z Wi-Fi (do ~20 s) i spróbuj ponownie.',
-           'The device does not answer. Check that it runs 2.11.0 or newer, that no other program uses the port and that you picked the right port. If it was just switched on, wait until it finishes connecting to Wi-Fi (up to ~20 s) and try again.'],
-  connected: ['Połączono przez USB', 'Connected over USB'],
-  disconnected: ['Rozłączono', 'Disconnected'],
-  loading: ['Wczytuję panel…', 'Loading the panel…'],
-  reboot: ['Urządzenie uruchamia się ponownie albo zostało odłączone. Połączę się automatycznie, gdy wróci.',
-           'The device is restarting or was unplugged. I will reconnect automatically when it is back.'],
-  openfail: ['Nie udało się otworzyć portu – może używa go inny program?', 'Could not open the port – is another program using it?'],
+  title: ['Set up over a USB cable'],
+  lead: ['The same panel as over Wi-Fi, but through the cable – it also works when the device is not connected to a network.'],
+  connect: ['🔌 Connect to the device'],
+  s1: ['Plug Lumen Desk into the computer with a USB-C cable (preferably the native USB port – it is faster).'],
+  s2: ['Close other programs that may use the port (Arduino IDE, serial monitor, esptool).'],
+  s3: ['Click “Connect to the device” and pick the port (e.g. “USB JTAG/serial debug unit” or “USB-SERIAL CH340”).'],
+  s4: ['The panel opens after a moment. Changes are saved on the device just like over Wi-Fi.'],
+  note: ['Needs Chrome or Edge on a computer and Lumen Desk 2.11.0 or newer.'],
+  nows: ['This browser does not support Web Serial. Use Chrome or Edge on a computer.'],
+  waiting: ['Waiting for the device…'],
+  noresp: ['The device does not answer. Check that it runs 2.11.0 or newer, that no other program uses the port and that you picked the right port. If it was just switched on, wait until it finishes connecting to Wi-Fi (up to ~20 s) and try again.'],
+  connected: ['Connected over USB'],
+  disconnected: ['Disconnected'],
+  loading: ['Loading the panel…'],
+  reboot: ['The device is restarting or was unplugged. I will reconnect automatically when it is back.'],
+  openfail: ['Could not open the port – is another program using it?'],
 };
-const t = k => T[k][PL ? 0 : 1];
-document.documentElement.lang = PL ? 'pl' : 'en';
+const t = k => T[k][0];
 document.querySelectorAll('[data-t]').forEach(e => e.textContent = t(e.dataset.t));
 const $ = s => document.querySelector(s);
 const log = s => { const l = $('#log'); l.textContent += s + '\n'; l.scrollTop = 1e9; };
@@ -132,7 +121,7 @@ async function readLoop() {
       let n;
       while ((n = rx.indexOf('\n')) >= 0) { const line = rx.slice(0, n); rx = rx.slice(n + 1); onLine(line); }
     }
-  } catch (e) { /* odłączenie */ }
+  } catch (e) { /* unplugged */ }
   lost();
 }
 
@@ -176,7 +165,7 @@ window.addEventListener('message', async ev => {
   }
 });
 
-// skrypt wstrzykiwany do panelu: fetch, XMLHttpRequest, obrazki i pobieranie idą tunelem
+// injected into the panel: fetch, XMLHttpRequest, images and downloads go through the tunnel
 const SHIM = `<script>(function(){
 window.LD_TUNNEL=true;
 let n=0;const W=new Map();
@@ -278,7 +267,7 @@ function lost() {
   if (wanted) cover(t('reboot'));
 }
 
-// urządzenie wróciło (np. po restarcie) – połącz ponownie
+// the device is back (e.g. after a restart) – reconnect
 if ('serial' in navigator) navigator.serial.addEventListener('connect', async ev => {
   if (!wanted || alive) return;
   await new Promise(r => setTimeout(r, 1500));

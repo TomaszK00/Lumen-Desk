@@ -86,7 +86,7 @@ Kolejne wersje wgrasz bez kabla: w panelu WWW wejdź w **Narzędzia → Aktualiz
 
 ## 🔌 Konfiguracja przez kabel USB
 
-Nie masz pod ręką Wi-Fi albo urządzenie nie łączy się z siecią? Podłącz je kablem USB-C do komputera, otwórz w Chrome lub Edge **https://tomaszk00.github.io/Lumen-Desk/usb/** i kliknij *Połącz z urządzeniem*. Otworzy się ten sam panel co przez Wi-Fi, ze wszystkimi ustawieniami (także sieci Wi-Fi, kopii zapasowej, zdjęć i aktualizacji). Strona jest też w repozytorium (`docs/usb/index.html`) i działa po otwarciu z dysku. Szybsze jest złącze z natywnym USB.
+Nie masz pod ręką Wi-Fi albo urządzenie nie łączy się z siecią? Podłącz je kablem USB-C do komputera, otwórz w Chrome lub Edge **https://tomaszk00.github.io/Lumen-Desk/usb/** i kliknij *Connect to the device* (strona jest po angielsku). Otworzy się ten sam panel co przez Wi-Fi, ze wszystkimi ustawieniami (także sieci Wi-Fi, kopii zapasowej, zdjęć i aktualizacji). Strona jest też w repozytorium (`docs/usb/index.html`) i działa po otwarciu z dysku. Szybsze jest złącze z natywnym USB.
 
 ## ⬇ Aktualizacje
 

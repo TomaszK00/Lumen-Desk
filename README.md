@@ -35,6 +35,7 @@
 - **Alarms**: up to 5, each ringing every day, on chosen weekdays or just once, with a name and a "next alarm in…" countdown. Set them on the device or in the web panel.
 - **Settings on the device**: tap a menu icon to turn a screen on or off, hold it for that screen's settings; separate **Display** (brightness, theme, night mode and hours) and **Sound** (volume, sound style, touch sound, hourly chime) tiles.
 - **Pleasant sounds**: soft, fading tones instead of beeps: a short "tock" on touch, a chime at start-up and on the hour. A *Synthesizer* style with sine-wave bells is available as an option.
+- **USB setup**: the full web panel also works over a USB cable from Chrome or Edge – no Wi-Fi needed.
 - **Extras**: night mode, 6 colour themes, RGB LED effects and touch or swipe navigation.
 
 ## 📸 Screens
@@ -49,6 +50,17 @@
 | <img src="docs/images/system.png" width="260"><br>System | <img src="docs/images/menu.png" width="260"><br>Menu | <img src="docs/images/screen-settings.png" width="260"><br>Screen settings |
 | <img src="docs/images/display-settings.png" width="260"><br>Display settings | <img src="docs/images/sound-settings.png" width="260"><br>Sound settings | <img src="docs/images/alarm.png" width="260"><br>Ringing alarm |
 | <img src="docs/images/notification.png" width="260"><br>Notification | <img src="docs/images/wifi-setup.png" width="260"><br>First-time setup | <img src="docs/images/boot.png" width="260"><br>Boot screen |
+
+## 🔌 Set up over USB – no Wi-Fi needed
+
+Plug Lumen Desk into a computer with a USB-C cable, open **[tomaszk00.github.io/Lumen-Desk/usb](https://tomaszk00.github.io/Lumen-Desk/usb/)** in Chrome or Edge and click **Connect to the device**. The same web panel as over Wi-Fi opens through the cable, with every setting: Wi-Fi networks, pages, tickers, alarms, backup and restore, photos and firmware upload. Handy for first setup, for networks that block access to devices, or when the device cannot connect at all.
+
+<p align="center"><img src="docs/images/usb-setup.png" width="90%" alt="Setting up Lumen Desk over USB"></p>
+
+- Works with both USB-C ports; the native USB port is much faster than the CH340 one.
+- Needs firmware 2.11.0 or newer, and Chrome or Edge on a desktop computer (Web Serial).
+- Offline? Open `docs/usb/index.html` (also attached to each release as `lumen-desk-usb.html`) straight from disk.
+- How it works: the page sends the panel's HTTP requests over the serial port, and the device answers them from its own web server – see `src/usbcfg.cpp`.
 
 ## 🧩 Hardware
 
@@ -88,8 +100,6 @@ esptool --chip esp32c5 --port COM5 write-flash 0x0 lumen-desk-full-0x0.bin
 1. Install [VS Code](https://code.visualstudio.com/) with the [PlatformIO](https://platformio.org/) extension.
 2. Clone this repository and open the folder.
 3. Click **Upload**. Libraries and the [pioarduino](https://github.com/pioarduino/platform-espressif32) platform (Arduino-ESP32 3.3+, required for the ESP32-C5) are downloaded automatically.
-
-**No Wi-Fi at hand?** Connect the device with a USB-C cable, open **https://tomaszk00.github.io/Lumen-Desk/usb/** in Chrome or Edge and click *Connect*: the same web panel opens over the cable (Web Serial), with every setting including Wi-Fi. The page is also in the repository at `docs/usb/index.html` and works when opened from disk.
 
 Later updates install over the air. From version 2.10.0 the device checks GitHub for new releases by itself and asks before installing (on the screen or in the web panel under **Tools → Update from GitHub**). You can also upload `lumen-desk-ota.bin` yourself under **Tools → Firmware update**.
 
