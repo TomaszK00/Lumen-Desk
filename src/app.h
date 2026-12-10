@@ -6,7 +6,7 @@
 #include <ArduinoJson.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "2.12.0"
+#define FW_VERSION "2.13.0"
 #define FW_NAME "Lumen Desk"
 
 // ---------- Piny NM-CYD-C5 ----------
@@ -139,6 +139,8 @@ struct Config {
   AlarmCfg alarms[MAX_ALARMS];
   uint8_t alarmCount = 0;
   uint8_t clockFace = 0;  // 0 = cyfrowy, 1 = tarcza
+  uint8_t clockCard = 1;      // karta pod zegarem: bit0 pogoda, bit1 krypto, bit2 spółki, bit3 waluty
+  uint8_t clockCardSec = 8;   // zmiana pozycji na karcie co … s
   bool updCheck = true;   // sprawdzaj aktualizacje na GitHubie
   // LED RGB
   uint8_t ledMode = 1;  // 0 wył., 1 tylko powiadomienia, 2 kolor wg temperatury, 3 tęcza

@@ -73,6 +73,8 @@ void configToJson(JsonDocument &d, bool withSecrets) {
   d["touchBeep"] = cfg.touchBeep;
   d["soundMode"] = cfg.soundMode;
   d["clockFace"] = cfg.clockFace;
+  d["clockCard"] = cfg.clockCard;
+  d["clockCardSec"] = cfg.clockCardSec;
   d["updCheck"] = cfg.updCheck;
   JsonArray al = d["alarms"].to<JsonArray>();
   for (int i = 0; i < cfg.alarmCount; i++) {
@@ -187,6 +189,11 @@ void configFromJson(JsonVariantConst d) {
   get(d, "soundMode", cfg.soundMode);
   if (cfg.soundMode > 1) cfg.soundMode = 0;
   get(d, "clockFace", cfg.clockFace);
+  get(d, "clockCard", cfg.clockCard);
+  cfg.clockCard &= 15;
+  if (!cfg.clockCard) cfg.clockCard = 1;
+  get(d, "clockCardSec", cfg.clockCardSec);
+  cfg.clockCardSec = constrain(cfg.clockCardSec, 3, 120);
   get(d, "updCheck", cfg.updCheck);
   if (cfg.clockFace > 1) cfg.clockFace = 0;
   if (d["alarms"].is<JsonArrayConst>()) {

@@ -13,6 +13,9 @@
 #include <LittleFS.h>
 #include <SPI.h>
 
+// Sprawdzanie i instalacja aktualizacji (TLS z weryfikacją certyfikatu) potrzebują więcej niż domyślne 8 kB stosu
+SET_LOOP_TASK_STACK_SIZE(20 * 1024);
+
 void setup() {
   Serial.begin(115200);
   delay(200);

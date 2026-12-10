@@ -314,6 +314,9 @@ static void drawSetup() {
 // ======================================================================
 //  Zegar cyfrowy
 // ======================================================================
+static void clockSlide(int &kind, int &idx);
+static void clockTicker(int kind, int idx);
+
 static void drawClock() {
   if (!timeValid()) {
     text(F20, tr("Synchronizacja czasu…", "Syncing time…"), 160, 120, TH.text2, AL_C);
@@ -365,6 +368,13 @@ static void drawClock() {
     circle(bx + fw, by + 1.5f, 3, hex(0xFFFFFF));
   }
 
+  // karta pod zegarem: pogoda albo notowania (cfg.clockCard), zmiana co cfg.clockCardSec
+  int kind = 0, idx = 0;
+  clockSlide(kind, idx);
+  if (kind) {
+    clockTicker(kind, idx);
+    return;
+  }
   // karta pogody z wybranymi informacjami (cfg.clockInfo)
   DATA_LOCK();
   WeatherData w = weather;
@@ -920,6 +930,57 @@ static void drawFx() {
     tickerRow(top + j * rh, rh, true, f.sym[i], UI::ccyName(f.sym[i]), p, ch, f.hist[i], f.histN);
   }
   if (pages > 1) UI::dots(pages, pg);
+}
+
+// ---------- karta pod zegarem: krypto / spółki / waluty ----------
+static void clockSlide(int &kind, int &idx) {
+  DATA_LOCK();
+  int nc = crypto.valid ? crypto.n : 0, ns = stocks.valid ? stocks.n : 0, nf = fx.valid ? fx.n : 0;
+  DATA_UNLOCK();
+  int cnt[4] = {(cfg.clockCard & 1) ? 1 : 0, (cfg.clockCard & 2) ? nc : 0, (cfg.clockCard & 4) ? ns : 0, (cfg.clockCard & 8) ? nf : 0};
+  int total = cnt[0] + cnt[1] + cnt[2] + cnt[3];
+  kind = idx = 0;
+  if (!total) return;  // nic gotowego – pogoda (albo „pobieranie…”)
+  int slot = (int)((time(nullptr) / max<int>(3, cfg.clockCardSec)) % total);
+  for (int k = 0; k < 4; k++) {
+    if (slot < cnt[k]) {
+      kind = k, idx = slot;
+      return;
+    }
+    slot -= cnt[k];
+  }
+}
+
+static void clockTicker(int kind, int idx) {
+  const int y = 162, rh = 73;  // karta 68 px – układ „3 pozycje”
+  if (kind == 1) {
+    DATA_LOCK();
+    Coin k = crypto.c[idx % max<int>(1, crypto.n)];
+    DATA_UNLOCK();
+    char p[32];
+    fmtPrice(k.price, p, sizeof(p));
+    bool d7 = cfg.cryptoChart == 1;
+    tickerRow(y, rh, false, k.sym, k.name, p, k.change, d7 ? k.s7 : k.s24, d7 ? k.n7 : k.n24);
+  } else if (kind == 2) {
+    DATA_LOCK();
+    Stock k = stocks.st[idx % max<int>(1, stocks.n)];
+    DATA_UNLOCK();
+    char p[32];
+    fmtPrice(k.price, p, sizeof(p));
+    String nm = k.name;
+    while (nm.length() > 2 && textW(F11, nm.c_str()) > 80) nm.remove(nm.length() - 1);
+    tickerRow(y, rh, false, k.sym, nm.c_str(), p, k.change, k.s, k.n);
+  } else {
+    static FxData f;
+    DATA_LOCK();
+    f = fx;
+    DATA_UNLOCK();
+    int i = idx % max<int>(1, f.n);
+    float ch = f.prev[i] ? (f.rate[i] / f.prev[i] - 1) * 100 : 0;
+    char p[24];
+    snprintf(p, sizeof(p), f.rate[i] >= 100 ? "%.2f" : "%.4f", f.rate[i]);
+    tickerRow(y, rh, true, f.sym[i], UI::ccyName(f.sym[i]), p, ch, f.hist[i], f.histN);
+  }
 }
 
 // ======================================================================
@@ -1522,6 +1583,11 @@ static const char *const L_C7_PL[] = {"24 godziny", "7 dni"};
 static const char *const L_C7_EN[] = {"24 hours", "7 days"};
 static const char *const L_SND_PL[] = {"proste", "syntezator"};
 static const char *const L_SND_EN[] = {"simple", "synthesizer"};
+static const int V_CARD[] = {1, 2, 4, 8, 3, 5, 9, 15};
+static const char *const L_CARD_PL[] = {"pogoda", "krypto", "spółki", "waluty", "pogoda + krypto", "pogoda + spółki", "pogoda + waluty", "wszystko"};
+static const char *const L_CARD_EN[] = {"weather", "crypto", "stocks", "currencies", "weather + crypto", "weather + stocks", "weather + FX", "everything"};
+static const int V_CSEC[] = {5, 8, 10, 15, 30, 60};
+static const char *const L_CSEC[] = {"5 s", "8 s", "10 s", "15 s", "30 s", "60 s"};
 static const char *const L_FACE_PL[] = {"cyfrowy", "tarcza"};
 static const char *const L_FACE_EN[] = {"digital", "analog"};
 static const int V_SR[] = {0, 1, 2};
@@ -1597,6 +1663,9 @@ static int rowsFor(int p, SRow *r) {
   switch (p) {
     case P_CLOCK:
       r[n++] = {"Wygląd", "Style", [] { return (int)cfg.clockFace; }, [](int v) { cfg.clockFace = v; }, V_C7, L_FACE_PL, L_FACE_EN, 2, nullptr};
+      r[n++] = {"Pod zegarem", "Below the clock", [] { return (int)cfg.clockCard; }, [](int v) { cfg.clockCard = v; }, V_CARD, L_CARD_PL, L_CARD_EN, 8,
+                [] { netRequestRefresh(); }};
+      r[n++] = {"Zmiana co", "Switch every", [] { return (int)cfg.clockCardSec; }, [](int v) { cfg.clockCardSec = v; }, V_CSEC, L_CSEC, L_CSEC, 6, nullptr};
       r[n++] = {"Format 24-godzinny", "24-hour clock", [] { return (int)cfg.h24; }, [](int v) { cfg.h24 = v; }, nullptr, nullptr, nullptr, 0, nullptr};
       r[n++] = {"Pasek sekund", "Seconds bar", [] { return (int)cfg.showSeconds; }, [](int v) { cfg.showSeconds = v; }, nullptr, nullptr, nullptr, 0, nullptr};
       r[n++] = {"Informacje o pogodzie", "Weather details", [] { return (int)cfg.clockInfo; }, [](int v) { cfg.clockInfo = v; }, V_CI, L_CI_PL, L_CI_EN, 4, nullptr};
@@ -1664,6 +1733,7 @@ static void drawSettingRow(const SRow &r, int y) {
     char vb[32];
     if (upd.avail) snprintf(vb, sizeof vb, "%s %s", tr("zainstaluj", "install"), upd.latest.c_str()), lbl = vb;
     else if (upd.checked) snprintf(vb, sizeof vb, "%s %s", FW_VERSION, tr("· aktualna", "· up to date")), lbl = vb;
+    else if (upd.code && upd.checkedAt) snprintf(vb, sizeof vb, "%s (%d)", tr("błąd – ponów", "error – retry"), upd.code), lbl = vb;
     else lbl = tr("sprawdź teraz", "check now");
     text(F13B, lbl, 284, y + 22, upd.avail ? TH.accent2 : TH.accent, AL_R);
     line(292, y + 12, 297, y + 17, 1.5f, TH.text2);

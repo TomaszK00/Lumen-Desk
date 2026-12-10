@@ -973,13 +973,13 @@ static void netTask(void *) {
     // Twelve Data (darmowo): 800 kredytów/dzień, 1 kredyt na symbol -> co najmniej ~2 min na symbol
     uint32_t sMin = (uint32_t)stockCount() * 1440UL * 60000UL / 760UL;
     uint32_t sInt = max<uint32_t>(cfg.stocksRefresh * 60000UL, sMin);
-    if (pageEnabled(P_STOCKS) && (firstS || now - tS > sInt)) {
+    if ((pageEnabled(P_STOCKS) || (pageEnabled(P_CLOCK) && (cfg.clockCard & 4))) && (firstS || now - tS > sInt)) {
       bool ok = fetchStocks();
       tS = ok ? now : now - (sInt > 90000UL ? sInt - 90000UL : 0);
       firstS = false;
     }
     uint32_t cInt = cfg.cryptoRefresh * 60000UL;
-    if (pageEnabled(P_CRYPTO) && (firstC || now - tC > cInt)) {
+    if ((pageEnabled(P_CRYPTO) || (pageEnabled(P_CLOCK) && (cfg.clockCard & 2))) && (firstC || now - tC > cInt)) {
       bool ok = fetchCrypto();
       // przy błędzie ponów za minutę (przy limicie zapytań – za 2 min)
       uint32_t retry = lastHttp == 429 ? 120000UL : 60000UL;
@@ -987,7 +987,7 @@ static void netTask(void *) {
       firstC = false;
     }
     uint32_t fInt = cfg.fxRefresh * 60000UL;
-    if (pageEnabled(P_FX) && timeValid() && (firstF || now - tF > fInt)) {
+    if ((pageEnabled(P_FX) || (pageEnabled(P_CLOCK) && (cfg.clockCard & 8))) && timeValid() && (firstF || now - tF > fInt)) {
       bool ok = fetchFx();
       tF = ok ? now : now - (fInt - 60000UL);
       firstF = false;

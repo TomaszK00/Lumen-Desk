@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.13.0
+- **Clock info card**: show the weather, crypto, stocks or exchange rates below the clock, or mix them. The card cycles through the weather and every chosen ticker; set what it shows and how often it switches (5–60 s) in the clock settings on the device (menu → hold the Clock icon) or in the web panel
+- Tickers chosen for the clock card are downloaded even when their own pages are turned off
+- Fix: checking for and installing updates from GitHub could crash the device when started from the web panel or the update prompt, because verified TLS needs more stack than the main loop had (the loop stack is now 20 kB)
+- The System settings now show when an update check failed, with the error code
+
 ## 2.12.0
 - **Weather from MET Norway** (yr.no) by default: CC BY 4.0, commercial use allowed. Current conditions, 24-hour and 6-day forecasts, feels-like temperature, UV; sunrise and sunset are now calculated on the device. Open-Meteo stays available as an option (non-commercial use)
 - Air quality (Open-Meteo / CAMS) can be turned off
