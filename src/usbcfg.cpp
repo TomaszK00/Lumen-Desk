@@ -239,7 +239,8 @@ void usbConfigBegin() {
   Serial0.setRxBufferSize(6144);
   Serial0.begin(115200);
   Serial.setRxBufferSize(6144);
+  // priorytet jak pętla główna – most nie może zagłodzić rysowania ekranu
   // stos mostu w PSRAM – most nie zapisuje do pamięci flash, a pamięć wewnętrzna jest potrzebna dla Wi-Fi i TLS
-  if (xTaskCreateWithCaps(bridgeTask, "usbcfg", 8192, nullptr, 3, nullptr, MALLOC_CAP_SPIRAM) != pdPASS)
-    xTaskCreate(bridgeTask, "usbcfg", 8192, nullptr, 3, nullptr);
+  if (xTaskCreateWithCaps(bridgeTask, "usbcfg", 8192, nullptr, 1, nullptr, MALLOC_CAP_SPIRAM) != pdPASS)
+    xTaskCreate(bridgeTask, "usbcfg", 8192, nullptr, 1, nullptr);
 }

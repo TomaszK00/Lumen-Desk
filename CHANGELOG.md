@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.18.2
+- USB: the device now restarts whenever the USB session ends – after **Save & disconnect USB**, after closing the page, or 10 s after the cable is unplugged – so a lost “end” message no longer leaves it running without a restart
+- USB: the bridge task runs at the same priority as the main loop, so it can no longer hold off screen drawing while it is busy (a likely reason why the “Connected over USB” screen did not appear)
+- USB page: the end message is sent immediately instead of waiting behind queued requests; the heartbeat keeps running when the tab is in the background; the live preview is off by default over USB; the header badge shows the firmware version and whether USB mode is on
+
 ## 2.18.1
 - Fix: installing an update from GitHub on the device ended with “Server returned an error”. GitHub redirects the download to another server (objects.githubusercontent.com) and the built-in redirect handling reused the old TLS connection. Each redirect now opens a fresh connection
 - The update error screen shows the HTTP code, and connection errors appear in the web panel's device status

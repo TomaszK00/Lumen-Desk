@@ -2852,6 +2852,7 @@ void pagesLoop() {
       transDir = 2;
       needRedraw = true;
       if (usbNow) launcherOpen = false, setPage = -1;
+      else usbRestartReq = true;  // koniec sesji USB (rozłączenie na stronie albo wyjęty kabel) – czysty restart
     }
   }
   if (!launcherOpen && !pageEnabled(curPage)) nextPage(1);

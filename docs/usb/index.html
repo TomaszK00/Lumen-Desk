@@ -70,6 +70,7 @@ const T = {
   openfail: ['Could not open the port – is another program using it?'],
   restarted: ['Disconnected. The device restarts now with your new settings.'],
   ending: ['Saving and disconnecting…'],
+  noend: ['Disconnected. The device did not confirm the end of the session; with firmware 2.18.2 or newer it restarts by itself about 10 s later.'],
 };
 const t = k => T[k][0];
 document.querySelectorAll('[data-t]').forEach(e => e.textContent = t(e.dataset.t));
@@ -190,10 +191,16 @@ function request(method, path, body, ctype, onProgress, timeout) {
 }
 window.LD = { request };
 // heartbeat: keeps the device in USB mode while this page is connected (only when nothing else is being sent)
-setInterval(() => { if (alive && !inflight && $('#frame').style.display === 'block') request('GET', '/api/usb/ping', null, '', null, 3000).catch(() => {}); }, 2000);
+// the timer runs in a worker, so it keeps ticking when this tab is in the background
+// (otherwise the device would see no heartbeat, end the USB session and restart)
+function heartbeat() { if (alive && !inflight && $('#frame').style.display === 'block') request('GET', '/api/usb/ping', null, '', null, 3000).catch(() => {}); }
+try {
+  const hb = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),2000)'], { type: 'text/javascript' })));
+  hb.onmessage = heartbeat;
+} catch (e) { setInterval(heartbeat, 2000); }
 
 // ---------------- most: panel w ramce ↔ tunel ----------------
-window.addEventListener('pagehide', () => { try { if (alive) writer.write(enc.encode('@LDQ 0 GET /api/usb/end 0 - 0\n')); } catch (e) {} });
+window.addEventListener('pagehide', () => { try { if (alive) writer.write(enc.encode('\n@LDQ 0 GET /api/usb/end 0 - 0\n')); } catch (e) {} });
 window.addEventListener('message', async ev => {
   const m = ev.data;
   if (m && m.ld === 'end') { disconnect(); return; }
@@ -226,7 +233,11 @@ function call(method,path,body,ct,prog){return new Promise((res,rej)=>{const id=
 const F=window.fetch.bind(window);
 window.fetch=async function(u,o){o=o||{};const p=pathOf(u instanceof Request?u.url:u);if(p==null)return F(u,o);
  const [b,ct]=await bodyOf(o.body,o.headers);const r=await call((o.method||'GET').toUpperCase(),p,b,ct);
+ if(p.startsWith('/api/status')&&r.status===200){try{diag(JSON.parse(new TextDecoder().decode(r.body)))}catch(x){}}
  return new Response(r.status===204?null:r.body,{status:r.status,headers:r.ctype?{'Content-Type':r.ctype}:{}})};
+function diag(j){const c=document.getElementById('ldUsb');if(!c)return;const en=(typeof LANG!=='undefined')?!!LANG:false;
+ const m=j.usb===true?(en?'USB mode on':'tryb USB wł.'):j.usb===false?(en?'USB mode OFF':'tryb USB WYŁ.'):(en?'no USB mode':'brak trybu USB');
+ c.innerHTML='<i></i>USB <small style="font-weight:500;opacity:.8">· v'+String(j.fw||'?').replace(/[^0-9.]/g,'')+' · '+m+'</small>';c.style.color=j.usb===true?'#3fdc78':'#fbbf24'}
 class X{constructor(){this.upload={};this.readyState=0;this.status=0;this.responseText=''}
  open(m,u){this.m=m;this.u=u;this.readyState=1}setRequestHeader(){}abort(){}
  async send(b){try{const [buf,ct]=await bodyOf(b);const r=await call(this.m.toUpperCase(),pathOf(this.u),buf,ct,
@@ -256,7 +267,8 @@ function hdr(){const h=document.querySelector('header h1');if(!h||document.getEl
  b.onclick=async()=>{b.disabled=true;let ok=true;try{if(typeof save==='function')ok=await save()}catch(e){}if(ok===false){b.disabled=false;return}parent.postMessage({ld:'end'},'*')};
  h.after(c,b);
  const fw=window.LD_FW||'';if(fw&&OLD){const o=document.createElement('span');o.id='ldOld';o.textContent=en?('⚠ firmware '+fw+' – USB mode needs 2.17.0+'):('⚠ oprogramowanie '+fw+' – tryb USB wymaga 2.17.0+');b.after(o)}}
-if(document.readyState==='loading')addEventListener('DOMContentLoaded',hdr);else hdr();
+function usbInit(){hdr();const lv=document.getElementById('live');if(lv)lv.checked=false}
+if(document.readyState==='loading')addEventListener('DOMContentLoaded',usbInit);else usbInit();
 })();<\/script>`;
 
 async function loadPanel() {
@@ -342,12 +354,21 @@ let ending = false;
 async function disconnect() {
   if (ending) return; ending = true;
   cover(t('ending'));
-  try { await Promise.race([request('GET', '/api/usb/end', null, '', null, 1500), new Promise(r => setTimeout(r, 1600))]); } catch (e) {}
+  // sent straight away, past any request still waiting in the queue
+  let endOk = false;
+  const endP = new Promise(res => {
+    const timer = setTimeout(() => { pending.delete('end'); res(null); }, 2000);
+    pending.set('end', { resolve: res, reject: () => res(null), timer });
+  });
+  try { if (alive) await writer.write(enc.encode('\n@LDQ end GET /api/usb/end 0 - 0\n')); } catch (e) {}
+  const r = await endP;
+  endOk = !!(r && r.status === 200 && new TextDecoder().decode(r.body) === 'OK');
+  log('usb/end: ' + (endOk ? 'confirmed by the device' : 'no confirmation'));
   await closePort();
   $('#frame').style.display = 'none'; $('#frame').srcdoc = '';
   $('#intro').style.display = ''; $('#disc').style.display = 'none';
   setStatus('', t('disconnected')); cover('');
-  $('#msg').textContent = t('restarted');
+  $('#msg').textContent = endOk ? t('restarted') : t('noend');
   document.body.classList.remove('panel');
   ending = false;
 }
