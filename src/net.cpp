@@ -1,5 +1,6 @@
 // Wi-Fi (2.4 + 5 GHz), portal konfiguracyjny, NTP i pobieranie danych w tle
 #include "app.h"
+#include <esp_heap_caps.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
@@ -23,6 +24,20 @@ static DNSServer dns;
 static volatile bool refreshReq = true;
 static volatile bool refreshCrypto = false, refreshFx = false, refreshStocks = false;
 static int lastHttp = 0;
+char netConnErr[96] = "";  // ostatni powód nieudanego połączenia (TLS/DNS) – do diagnostyki w panelu
+static void noteConnErr(WiFiClientSecure &cli, const char *url) {
+  char b[64] = "";
+  int c = cli.lastError(b, sizeof b);
+  const char *h = strstr(url, "://");
+  h = h ? h + 3 : url;
+  char host[32];
+  size_t k = 0;
+  while (h[k] && h[k] != '/' && k < sizeof host - 1) host[k] = h[k], k++;
+  host[k] = 0;
+  snprintf(netConnErr, sizeof netConnErr, "%s: %s (%d) · RAM %u/%u B", host, b[0] ? b : "-", c,
+           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+  Serial.printf("[net] %s\n", netConnErr);
+}
 static uint32_t lastStaTry = 0;
 
 bool timeValid() { return time(nullptr) > 1700000000; }
@@ -182,6 +197,7 @@ static bool getJson(const String &url, JsonDocument &doc, JsonDocument *filter =
   }
   int code = http.GET();
   lastHttp = code;
+  if (code < 0) noteConnErr(cli, url.c_str());
   if (code != 200) {
     Serial.printf("[http] %d  %s\n", code, url.c_str());
     http.end();
@@ -462,6 +478,7 @@ static bool getJsonFull(const char *url, JsonDocument &doc, JsonDocument &filter
   http.addHeader("Accept", "application/json");
   int code = http.GET();
   lastHttp = code;
+  if (code < 0) noteConnErr(cli, url);
   if (code != 200 && code != 203) {  // 203 = wersja API wycofywana, dane nadal poprawne
     Serial.printf("[pogoda] HTTP %d %s\n", code, url);
     snprintf(err, errN, "%s (%d)", code < 0 ? tr("Błąd połączenia", "Connection error") : tr("Błąd serwera", "Server error"), code);

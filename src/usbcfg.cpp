@@ -19,6 +19,7 @@
 #include "app.h"
 #include <HTTPClient.h>
 #include <mbedtls/base64.h>
+#include <freertos/idf_additions.h>
 
 volatile uint32_t usbSessionAt = 0;
 volatile bool usbRestartReq = false;
@@ -234,8 +235,11 @@ static void bridgeTask(void *) {
 }
 
 void usbConfigBegin() {
-  Serial0.setRxBufferSize(8192);
+  // komputer wysyła kolejną część (~4 kB) dopiero po potwierdzeniu, więc 6 kB bufora wystarcza
+  Serial0.setRxBufferSize(6144);
   Serial0.begin(115200);
-  Serial.setRxBufferSize(16384);
-  xTaskCreate(bridgeTask, "usbcfg", 8192, nullptr, 3, nullptr);
+  Serial.setRxBufferSize(6144);
+  // stos mostu w PSRAM – most nie zapisuje do pamięci flash, a pamięć wewnętrzna jest potrzebna dla Wi-Fi i TLS
+  if (xTaskCreateWithCaps(bridgeTask, "usbcfg", 8192, nullptr, 3, nullptr, MALLOC_CAP_SPIRAM) != pdPASS)
+    xTaskCreate(bridgeTask, "usbcfg", 8192, nullptr, 3, nullptr);
 }

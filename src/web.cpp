@@ -1,5 +1,6 @@
 // Serwer WWW: panel konfiguracyjny, REST API, wgrywanie zdjęć, OTA, zrzut ekranu
 #include "app.h"
+#include <esp_heap_caps.h>
 #include "webpage.h"
 #include <WebServer.h>
 #include <WiFi.h>
@@ -155,6 +156,9 @@ static void handleStatus() {
   d["svcSsid"] = serviceApSsid();
   d["uptime"] = millis() / 1000;
   d["heap"] = ESP.getFreeHeap();
+  d["heapMax"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+  d["heapMin"] = ESP.getMinFreeHeap();
+  { extern char netConnErr[]; d["netErr"] = netConnErr; }
   d["psram"] = ESP.getFreePsram();
   d["fsUsed"] = LittleFS.usedBytes();
   d["fsTotal"] = LittleFS.totalBytes();

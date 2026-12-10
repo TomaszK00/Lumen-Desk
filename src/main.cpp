@@ -12,6 +12,20 @@
 #include "gfx2.h"
 #include <LittleFS.h>
 #include <SPI.h>
+#include <esp_heap_caps.h>
+#include <mbedtls/platform.h>
+
+// TLS (HTTPS) domyślnie trzyma bufory ~2×16 kB w pamięci wewnętrznej, której jest mało (~200 kB na wszystko).
+// Duże bloki dajemy do PSRAM (8 MB), małe zostają w szybkiej pamięci wewnętrznej.
+static void *tlsCalloc(size_t n, size_t sz) {
+  if (sz && n > SIZE_MAX / sz) return nullptr;
+  size_t t = n * sz;
+  void *p = t >= 1024 ? heap_caps_calloc(n, sz, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : nullptr;
+  if (!p) p = heap_caps_calloc(n, sz, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (!p) p = heap_caps_calloc(n, sz, MALLOC_CAP_8BIT);
+  return p;
+}
+static void tlsFree(void *p) { heap_caps_free(p); }
 
 // Sprawdzanie i instalacja aktualizacji (TLS z weryfikacją certyfikatu) potrzebują więcej niż domyślne 8 kB stosu
 SET_LOOP_TASK_STACK_SIZE(20 * 1024);
@@ -37,6 +51,7 @@ void setup() {
   delay(200);
   Serial.printf("\n=== %s v%s ===\n", FW_NAME, FW_VERSION);
   pinMode(PIN_BOOT, INPUT_PULLUP);
+  mbedtls_platform_set_calloc_free(tlsCalloc, tlsFree);  // zanim powstanie pierwsze połączenie TLS
   dataMutex = xSemaphoreCreateMutex();
 
   if (!LittleFS.begin(true)) Serial.println("[fs] błąd LittleFS");

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.17.2
+- Fix: weather, prices and update checks could fail with “Cannot reach the servers (-1)” because the device ran short of internal RAM for HTTPS. The large TLS buffers (2 × 16 kB) now live in PSRAM, the USB bridge task stack moved to PSRAM and the USB receive buffers are smaller, which frees roughly 50 kB of internal RAM
+- Diagnostics: the web panel's device status shows the largest free RAM block, the lowest free RAM since start and the last connection error (host, TLS/DNS reason and free RAM at that moment)
+
 ## 2.17.1
 - When neither MET Norway nor Open-Meteo can be reached, the weather error now says so (“Cannot reach the servers”, with both error codes) instead of showing only the Open-Meteo error. Code -1 means the connection could not be opened, which usually means the Wi-Fi network has no internet access (for example a guest network waiting for a login page)
 
