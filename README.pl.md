@@ -28,7 +28,7 @@
   - skaner Wi-Fi, informacje o systemie i album zdjęć.
 - **Karuzela**: powiąż ekrany (np. krypto, spółki i waluty), a będą się przewijać razem w kółko.
 - **Zegar z wyborem informacji o pogodzie**: odczuwalna, wilgotność, wiatr, ciśnienie, AQI, UV, wschód/zachód, szansa opadów.
-- **Bez kluczy API**: pogoda z Open-Meteo, kryptowaluty z CoinGecko, spółki z Yahoo Finance, kursy walut z EBC (przez Frankfurter).
+- **Dane z jasnymi licencjami**: pogoda z MET Norway (CC BY 4.0, wolno też komercyjnie), kryptowaluty z CoinGecko API, spółki z USA z Twelve Data (własny darmowy klucz), kursy walut z EBC (przez Frankfurter). Jakość powietrza z Open-Meteo/CAMS można wyłączyć. Szczegóły w panelu: *Narzędzia → Źródła danych i licencje*.
 - **Dwupasmowe Wi-Fi 6** (2.4 i 5 GHz). Wbudowany **hotspot serwisowy** pozwala dostać się do panelu w sieciach firmowych i hotelowych, które izolują urządzenia od siebie.
 - **Panel WWW** po polsku i angielsku: ustawienia, podgląd ekranu na żywo, wgrywanie zdjęć, aktualizacja OTA, kopia zapasowa i przywracanie ustawień.
 - **Alarmy**: do 5, każdy codziennie, w wybrane dni tygodnia albo jednorazowo, z nazwą i odliczaniem „następny za…”. Ustawisz je na urządzeniu i w panelu WWW.

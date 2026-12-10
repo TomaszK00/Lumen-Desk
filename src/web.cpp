@@ -52,7 +52,9 @@ static void handlePostConfig() {
   String oCoins = cfg.coins, oVs = cfg.vs, oFxB = cfg.fxBase, oFxS = cfg.fxSymbols;
   String oSt = cfg.stocks;
   uint8_t oFd = cfg.fxDays;
-  uint8_t oSr = cfg.stocksRange;
+  uint8_t oSr = cfg.stocksRange, oWx = cfg.wxSrc;
+  bool oAq = cfg.aqOn;
+  String oTd = cfg.tdKey;
   configFromJson(d.as<JsonVariantConst>());
   configSave();
   bool reboot = cfg.ssid != oSsid || cfg.pass != oPass || cfg.ssid2 != oSsid2 || cfg.hostname != oHost || cfg.band != oBand;
@@ -66,7 +68,8 @@ static void handlePostConfig() {
     tzset();
   }
   if (cfg.lat != oLat || cfg.lon != oLon || cfg.fahrenheit != oF || cfg.coins != oCoins || cfg.vs != oVs ||
-      cfg.fxBase != oFxB || cfg.fxSymbols != oFxS || cfg.stocks != oSt || cfg.stocksRange != oSr || cfg.fxDays != oFd)
+      cfg.fxBase != oFxB || cfg.fxSymbols != oFxS || cfg.stocks != oSt || cfg.stocksRange != oSr || cfg.fxDays != oFd ||
+      cfg.wxSrc != oWx || cfg.aqOn != oAq || cfg.tdKey != oTd)
     netRequestRefresh();
   if (!pageEnabled(curPage)) nextPage(1);
   needRedraw = true;

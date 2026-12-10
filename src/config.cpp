@@ -55,6 +55,10 @@ void configToJson(JsonDocument &d, bool withSecrets) {
   d["fxDays"] = cfg.fxDays;
   d["cryptoChart"] = cfg.cryptoChart;
   d["cgKey"] = cfg.cgKey;
+  d["wxSrc"] = cfg.wxSrc;
+  d["aqOn"] = cfg.aqOn;
+  d["tdKey"] = cfg.tdKey;
+  d["stockNames"] = cfg.stockNames;
   d["tickerMode"] = cfg.tickerMode;
   d["cryptoPer"] = cfg.cryptoPer;
   d["stocksPer"] = cfg.stocksPer;
@@ -145,6 +149,20 @@ void configFromJson(JsonVariantConst d) {
   if (cfg.fxDays != 7 && cfg.fxDays != 90) cfg.fxDays = 30;
   get(d, "cryptoChart", cfg.cryptoChart);
   get(d, "cgKey", cfg.cgKey);
+  get(d, "wxSrc", cfg.wxSrc);
+  if (cfg.wxSrc > 1) cfg.wxSrc = 0;
+  get(d, "aqOn", cfg.aqOn);
+  get(d, "tdKey", cfg.tdKey);
+  cfg.tdKey.trim();
+  get(d, "stockNames", cfg.stockNames);
+  // symbole indeksów z Yahoo (wersje < 2.12) -> ETF-y dostępne w Twelve Data
+  if (cfg.stocks.indexOf('^') >= 0) {
+    cfg.stocks.replace("^GSPC", "SPY");
+    cfg.stocks.replace("^IXIC", "QQQ");
+    cfg.stocks.replace("^NDX", "QQQ");
+    cfg.stocks.replace("^DJI", "DIA");
+    cfg.stocks.replace("^RUT", "IWM");
+  }
   get(d, "tickerMode", cfg.tickerMode);
   if (d["cryptoPer"].isNull() && !d["tickerMode"].isNull())  // ustawienia sprzed 2.3 – jeden wspólny tryb
     cfg.cryptoPer = cfg.stocksPer = cfg.fxPer = cfg.tickerMode == 1 ? 1 : 4;

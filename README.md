@@ -28,7 +28,7 @@
 - **13 screens**: a clock (digital or analog dial), up to 5 alarms, current weather with air quality, a 24 h and 5-day forecast, crypto, **stock** and currency tickers with charts, a PC monitor, a countdown, a timer / stopwatch / Pomodoro, a Wi-Fi scanner, system info and a photo slideshow.
 - **Carousel**: link screens such as crypto, stocks and currencies so they cycle together in a loop.
 - **Configurable clock**: choose which weather details the clock shows: feels-like, humidity, wind, pressure, AQI, UV, sunrise/sunset, chance of rain.
-- **No API keys needed**: weather and air quality from [Open-Meteo](https://open-meteo.com), crypto prices from [CoinGecko](https://www.coingecko.com), stock quotes from Yahoo Finance (US, Warsaw, London and indices), exchange rates from the ECB via [Frankfurter](https://frankfurter.dev).
+- **Clearly licensed data**: weather from [MET Norway](https://api.met.no) (CC BY 4.0, commercial use allowed), crypto from the [CoinGecko API](https://www.coingecko.com/en/api), US stocks from [Twelve Data](https://twelvedata.com) with your own free key, exchange rates from the European Central Bank via [Frankfurter](https://frankfurter.dev). See [Data sources and licences](#-data-sources-and-licences).
 - **Dual-band Wi-Fi 6**: the board joins 2.4 GHz or 5 GHz networks. A built-in **service hotspot** keeps the web panel reachable on office and hotel networks that isolate devices from each other.
 - **Web panel** in English and Polish: settings, a live screen preview, photo upload (resized in the browser), OTA updates, screenshots and settings backup/restore.
 - **Automation-friendly**: a REST API for notifications and page control (works with Home Assistant), plus a PC monitor script.
@@ -61,6 +61,21 @@ Plug Lumen Desk into a computer with a USB-C cable, open **[tomaszk00.github.io/
 - Needs firmware 2.11.0 or newer, and Chrome or Edge on a desktop computer (Web Serial).
 - Offline? Open `docs/usb/index.html` (also attached to each release as `lumen-desk-usb.html`) straight from disk.
 - How it works: the page sends the panel's HTTP requests over the serial port, and the device answers them from its own web server – see `src/usbcfg.cpp`.
+
+## 📊 Data sources and licences
+
+Every device downloads its data by itself, for its own owner. The defaults are chosen so that the licences are clear:
+
+| Data | Source | Key | Licence / terms |
+|---|---|---|---|
+| Weather and forecast | [MET Norway](https://api.met.no) (yr.no) – default | none | CC BY 4.0 / NLOD, commercial use allowed, attribution “Data from MET Norway” |
+| Weather (optional) | [Open-Meteo](https://open-meteo.com) | none | free API for non-commercial use only |
+| Air quality (can be turned off) | Open-Meteo / Copernicus CAMS | none | non-commercial use |
+| Crypto | [CoinGecko API](https://www.coingecko.com/en/api) | optional Demo key | free plan with attribution (“Powered by CoinGecko API”); paid plans for commercial use |
+| Stocks | [Twelve Data](https://twelvedata.com) | your own free key | free plan for personal use, US exchanges, 800 requests a day; paid plans for commercial use |
+| Exchange rates | [European Central Bank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/) via [Frankfurter](https://frankfurter.dev) | none | public reference rates |
+
+Planning to use Lumen Desk commercially? Keep MET Norway, turn off air quality and use paid CoinGecko and Twelve Data plans. The web panel lists the sources under *Tools → Data sources and licences*.
 
 ## 🧩 Hardware
 
@@ -178,7 +193,8 @@ tools/             font generator, PC monitor script
 | Touch is offset | Tools → *Calibrate touch*, or hold BOOT at power-on |
 | Image noise or glitches | Set `-DTFT_SPI_HZ=20000000` in `platformio.ini` |
 | Web panel unreachable on an office network | Menu → **Hotspot** (or hold the Wi-Fi card on *System*), then open `http://192.168.4.1` |
-| Stocks show an error | Yahoo Finance is an unofficial source; check the symbol (e.g. `CDR.WA`) and try a longer refresh interval |
+| Stocks show “Twelve Data key missing” | Create a free account at twelvedata.com and paste the key under *Pages → Stocks* |
+| Stocks show “Symbols not on free plan” | The free Twelve Data plan covers US exchanges; use US tickers or ETFs (e.g. `SPY` for the S&P 500) |
 | Crypto shows a rate-limit message | Use a longer refresh interval or add a free CoinGecko Demo API key |
 | Animations feel slow | Settings → Display → turn off *Page transition animations* |
 
@@ -186,7 +202,7 @@ tools/             font generator, PC monitor script
 
 - Fonts: [Inter](https://rsms.me/inter/) by Rasmus Andersson (SIL OFL 1.1). Icons: [Lucide](https://lucide.dev) (ISC).
 - Libraries: [GFX Library for Arduino](https://github.com/moononournation/Arduino_GFX), [JPEGDEC](https://github.com/bitbank2/JPEGDEC), [ArduinoJson](https://arduinojson.org), [U8g2](https://github.com/olikraus/u8g2).
-- Data: Open-Meteo, CoinGecko, the European Central Bank (via Frankfurter).
+- Data: weather forecasts from MET Norway (yr.no), CC BY 4.0; air quality from Open-Meteo / Copernicus CAMS; crypto prices powered by the CoinGecko API; stock prices from Twelve Data; exchange rates from the European Central Bank (via Frankfurter).
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

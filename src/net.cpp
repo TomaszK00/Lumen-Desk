@@ -367,7 +367,7 @@ static int dow(int y, int m, int d) {  // 0 = niedziela
   return (y + y / 4 - y / 100 + y / 400 + t[m - 1] + d) % 7;
 }
 
-static bool fetchWeather() {
+static bool fetchWeatherOM() {  // Open-Meteo (darmowe tylko do użytku niekomercyjnego)
   String u = "https://api.open-meteo.com/v1/forecast?latitude=" + String(cfg.lat, 4) + "&longitude=" + String(cfg.lon, 4) +
              "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,"
              "wind_direction_10m,pressure_msl"
@@ -417,7 +417,231 @@ static bool fetchWeather() {
   return true;
 }
 
+// ---------------- Pogoda: MET Norway (api.met.no) ----------------
+// Dane na licencji CC BY 4.0 / NLOD – wolno ich używać także komercyjnie, z podaniem źródła
+// („Dane: MET Norway”). Warunek serwisu: User-Agent z nazwą aplikacji i kontaktem.
+static const char *MET_UA = "LumenDesk/" FW_VERSION " github.com/TomaszK00/Lumen-Desk";
+
+static time_t utcFromIso(const char *s) {  // "2026-12-10T07:00:00Z"
+  int y = atoi(s), m = atoi(s + 5), d = atoi(s + 8), hh = atoi(s + 11), mm = atoi(s + 14);
+  y -= m <= 2;
+  int era = (y >= 0 ? y : y - 399) / 400;
+  unsigned yoe = (unsigned)(y - era * 400);
+  unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  long days = era * 146097L + (long)doe - 719468L;
+  return (time_t)days * 86400 + hh * 3600 + mm * 60;
+}
+
+static int metCode(const char *sym, int *isDay) {
+  if (!sym || !*sym) return -1;
+  String b = sym;
+  if (isDay) *isDay = b.endsWith("_day") ? 1 : b.endsWith("_night") ? 0 : -1;
+  int us = b.indexOf('_');
+  if (us > 0) b = b.substring(0, us);
+  if (b.indexOf("thunder") >= 0) return 95;
+  if (b == "clearsky") return 0;
+  if (b == "fair") return 1;
+  if (b == "partlycloudy") return 2;
+  if (b == "cloudy") return 3;
+  if (b == "fog") return 45;
+  if (b == "lightrain") return 61;
+  if (b == "rain") return 63;
+  if (b == "heavyrain") return 65;
+  if (b == "lightrainshowers") return 80;
+  if (b == "rainshowers") return 81;
+  if (b == "heavyrainshowers") return 82;
+  if (b.startsWith("lightsleet")) return 66;
+  if (b.indexOf("sleet") >= 0) return 67;
+  if (b == "lightsnow") return 71;
+  if (b == "snow") return 73;
+  if (b == "heavysnow") return 75;
+  if (b == "lightsnowshowers" || b == "snowshowers") return 85;
+  if (b == "heavysnowshowers") return 86;
+  return 3;
+}
+
+// wschód i zachód słońca (algorytm z „Almanac for Computers”), wynik w minutach czasu lokalnego; -1 = brak
+static void sunTimes(float lat, float lon, int doy, int tzMin, int &rise, int &set) {
+  const float D = 0.01745329f, zen = 90.833f;
+  float lngH = lon / 15;
+  for (int k = 0; k < 2; k++) {
+    float t = doy + ((k ? 18 : 6) - lngH) / 24;
+    float M = 0.9856f * t - 3.289f;
+    float L = fmodf(M + 1.916f * sinf(M * D) + 0.020f * sinf(2 * M * D) + 282.634f + 720, 360);
+    float RA = fmodf(atanf(0.91764f * tanf(L * D)) / D + 720, 360);
+    RA += floorf(L / 90) * 90 - floorf(RA / 90) * 90;
+    RA /= 15;
+    float sinDec = 0.39782f * sinf(L * D), cosDec = cosf(asinf(sinDec));
+    float cosH = (cosf(zen * D) - sinDec * sinf(lat * D)) / (cosDec * cosf(lat * D));
+    if (cosH > 1 || cosH < -1) {
+      rise = set = -1;
+      return;
+    }
+    float H = (k ? acosf(cosH) / D : 360 - acosf(cosH) / D) / 15;
+    float T = H + RA - 0.06571f * t - 6.622f;
+    float UT = fmodf(T - lngH + 48, 24);
+    int mins = ((int)lroundf(UT * 60) + tzMin + 2880) % 1440;
+    (k ? set : rise) = mins;
+  }
+}
+
+static int tzOffsetMin(time_t t) {
+  struct tm l, g;
+  localtime_r(&t, &l);
+  gmtime_r(&t, &g);
+  int d = l.tm_yday - g.tm_yday;
+  if (l.tm_year != g.tm_year) d = l.tm_year > g.tm_year ? 1 : -1;
+  return d * 1440 + (l.tm_hour - g.tm_hour) * 60 + (l.tm_min - g.tm_min);
+}
+
+static float apparentC(float t, float rh, float ws) {  // temperatura odczuwalna (wzór BoM, jak w Open-Meteo)
+  float e = rh / 100 * 6.105f * expf(17.27f * t / (237.7f + t));
+  return t + 0.33f * e - 0.70f * ws - 4.0f;
+}
+
+static bool fetchWeatherMet() {
+  char u[160];
+  snprintf(u, sizeof u, "https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=%.4f&lon=%.4f", cfg.lat, cfg.lon);
+  JsonDocument f;
+  JsonObject ts = f["properties"]["timeseries"][0].to<JsonObject>();
+  ts["time"] = true;
+  JsonObject det = ts["data"]["instant"]["details"].to<JsonObject>();
+  for (const char *k : {"air_temperature", "relative_humidity", "wind_speed", "wind_from_direction", "air_pressure_at_sea_level",
+                        "ultraviolet_index_clear_sky"})
+    det[k] = true;
+  ts["data"]["next_1_hours"]["summary"]["symbol_code"] = true;
+  ts["data"]["next_1_hours"]["details"]["probability_of_precipitation"] = true;
+  ts["data"]["next_6_hours"]["summary"]["symbol_code"] = true;
+  ts["data"]["next_6_hours"]["details"]["probability_of_precipitation"] = true;
+  ts["data"]["next_6_hours"]["details"]["air_temperature_max"] = true;
+  ts["data"]["next_6_hours"]["details"]["air_temperature_min"] = true;
+  ts["data"]["next_12_hours"]["summary"]["symbol_code"] = true;
+  JsonDocument d;
+  if (!getJson(u, d, &f, "User-Agent", MET_UA)) return false;
+  JsonArray arr = d["properties"]["timeseries"];
+  if (arr.isNull() || !arr.size()) return false;
+  bool F = cfg.fahrenheit;
+  auto T = [F](float c) { return F ? c * 9 / 5 + 32 : c; };
+  float wsK = F ? 2.23694f : 3.6f;  // m/s -> mph lub km/h
+  time_t now = time(nullptr);
+  int tz = tzOffsetMin(now);
+  struct tm lt;
+  localtime_r(&now, &lt);
+  WeatherData w = weather;
+  // bieżący punkt: ostatni nie późniejszy niż teraz
+  int cur = 0, i = 0;
+  for (JsonObject e : arr) {
+    if (utcFromIso(e["time"] | "") <= now) cur = i;
+    else break;
+    i++;
+  }
+  JsonObject c = arr[cur]["data"];
+  JsonObject cd = c["instant"]["details"];
+  float tC = cd["air_temperature"] | 0.0f, rh = cd["relative_humidity"] | 0.0f, ws = cd["wind_speed"] | 0.0f;
+  w.temp = T(tC);
+  w.hum = rh;
+  w.wind = ws * wsK;
+  w.windDir = cd["wind_from_direction"] | 0.0f;
+  w.pressure = cd["air_pressure_at_sea_level"] | 0.0f;
+  w.feels = T(apparentC(tC, rh, ws));
+  int dayFlag = -1;
+  int code = metCode(c["next_1_hours"]["summary"]["symbol_code"] | (c["next_6_hours"]["summary"]["symbol_code"] | ""), &dayFlag);
+  w.code = code < 0 ? 3 : code;
+  int rise = -1, set = -1;
+  sunTimes(cfg.lat, cfg.lon, lt.tm_yday + 1, tz, rise, set);
+  int nowMin = lt.tm_hour * 60 + lt.tm_min;
+  if (rise >= 0) {
+    snprintf(w.sunrise, sizeof w.sunrise, "%02d:%02d", rise / 60, rise % 60);
+    snprintf(w.sunset, sizeof w.sunset, "%02d:%02d", set / 60, set % 60);
+  } else strcpy(w.sunrise, "--:--"), strcpy(w.sunset, "--:--");
+  w.isDay = dayFlag >= 0 ? dayFlag == 1 : (rise >= 0 ? (nowMin >= rise && nowMin < set) : (lt.tm_mon >= 3 && lt.tm_mon <= 8) == (cfg.lat > 0));
+  // godzinowo: 24 punkty od bieżącej godziny
+  {
+    struct tm h0;
+    time_t t0 = utcFromIso(arr[cur]["time"] | "");
+    localtime_r(&t0, &h0);
+    w.hStart = h0.tm_hour;
+    float lastT = tC;
+    uint8_t lastP = 0;
+    for (int k = 0; k < 24; k++) {
+      time_t want = t0 + k * 3600L;
+      // najbliższy punkt nie późniejszy niż „want” (po 2–3 dniach MET podaje co 6 h)
+      int best = -1, j = 0;
+      for (JsonObject e : arr) {
+        time_t te = utcFromIso(e["time"] | "");
+        if (te > want) break;
+        if (j >= cur) best = j;
+        j++;
+      }
+      if (best >= 0) {
+        JsonObject e = arr[best]["data"];
+        lastT = e["instant"]["details"]["air_temperature"] | lastT;
+        lastP = e["next_1_hours"]["details"]["probability_of_precipitation"] | (e["next_6_hours"]["details"]["probability_of_precipitation"] | 0.0f);
+      }
+      w.hT[k] = T(lastT);
+      w.hP[k] = lastP;
+    }
+  }
+  // dziennie: 6 dni od dziś (czas lokalny)
+  int dYmd[6];
+  for (int k = 0; k < 6; k++) {
+    time_t tk = now + k * 86400L;
+    struct tm x;
+    localtime_r(&tk, &x);
+    dYmd[k] = (x.tm_year + 1900) * 10000 + (x.tm_mon + 1) * 100 + x.tm_mday;
+    w.dWday[k] = x.tm_wday;
+    w.dMax[k] = -1e9, w.dMin[k] = 1e9, w.dPrec[k] = 0, w.dCode[k] = -1;
+  }
+  int bestDist[6] = {99, 99, 99, 99, 99, 99};
+  float uv = 0;
+  for (JsonObject e : arr) {
+    time_t te = utcFromIso(e["time"] | "");
+    struct tm x;
+    localtime_r(&te, &x);
+    int ymd = (x.tm_year + 1900) * 10000 + (x.tm_mon + 1) * 100 + x.tm_mday, k = -1;
+    for (int q = 0; q < 6; q++)
+      if (dYmd[q] == ymd) k = q;
+    if (k < 0) continue;
+    JsonObject dd = e["data"];
+    float t = dd["instant"]["details"]["air_temperature"] | NAN;
+    if (!isnan(t)) w.dMax[k] = max(w.dMax[k], t), w.dMin[k] = min(w.dMin[k], t);
+    JsonObject n6 = dd["next_6_hours"]["details"];
+    if (!n6["air_temperature_max"].isNull()) w.dMax[k] = max(w.dMax[k], n6["air_temperature_max"].as<float>());
+    if (!n6["air_temperature_min"].isNull()) w.dMin[k] = min(w.dMin[k], n6["air_temperature_min"].as<float>());
+    float p = dd["next_1_hours"]["details"]["probability_of_precipitation"] | (n6["probability_of_precipitation"] | 0.0f);
+    w.dPrec[k] = max<int>(w.dPrec[k], (int)p);
+    if (k == 0) uv = max(uv, dd["instant"]["details"]["ultraviolet_index_clear_sky"] | 0.0f);
+    // ikona dnia: prognoza najbliższa południa
+    const char *sy = dd["next_6_hours"]["summary"]["symbol_code"] | (dd["next_12_hours"]["summary"]["symbol_code"] | (dd["next_1_hours"]["summary"]["symbol_code"] | ""));
+    int cc = metCode(sy, nullptr), dist = abs(x.tm_hour - 11);
+    if (cc >= 0 && dist < bestDist[k]) bestDist[k] = dist, w.dCode[k] = cc;
+  }
+  for (int k = 0; k < 6; k++) {
+    if (w.dMax[k] < -1e8) w.dMax[k] = w.dMin[k] = tC;
+    w.dMax[k] = T(w.dMax[k]);
+    w.dMin[k] = T(w.dMin[k]);
+    if (w.dCode[k] < 0) w.dCode[k] = 3;
+  }
+  w.uv = uv;
+  w.valid = true;
+  w.updated = now;
+  DATA_LOCK();
+  weather = w;
+  DATA_UNLOCK();
+  Serial.printf("[pogoda] MET %.1f°  kod %d\n", w.temp, w.code);
+  return true;
+}
+
+static bool fetchWeather() { return cfg.wxSrc == 1 ? fetchWeatherOM() : fetchWeatherMet(); }
+
 static bool fetchAir() {
+  if (!cfg.aqOn) {
+    DATA_LOCK();
+    weather.aqValid = false;
+    DATA_UNLOCK();
+    return true;
+  }
   String u = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + String(cfg.lat, 4) +
              "&longitude=" + String(cfg.lon, 4) + "&current=european_aqi,pm2_5,pm10";
   JsonDocument d;
@@ -577,88 +801,122 @@ static bool fetchFx() {
   return true;
 }
 
-// ---------------- Spółki (Yahoo Finance, nieoficjalny endpoint wykresu v8, bez klucza) ----------------
-static bool fetchStock(const String &sym, Stock &k) {
-  static const char *RANGE[] = {"1d", "5d", "1mo"}, *INTV[] = {"5m", "30m", "1d"};
-  uint8_t r = cfg.stocksRange > 2 ? 0 : cfg.stocksRange;
-  String u = "https://query1.finance.yahoo.com/v8/finance/chart/" + sym + "?range=" + RANGE[r] + "&interval=" + INTV[r] +
-             "&includePrePost=false";
-  JsonDocument filter;
-  JsonObject fm = filter["chart"]["result"][0]["meta"].to<JsonObject>();
-  for (const char *f : {"symbol", "shortName", "longName", "currency", "regularMarketPrice", "regularMarketDayHigh", "regularMarketDayLow",
-                        "previousClose", "chartPreviousClose", "regularMarketTime"})
-    fm[f] = true;
-  filter["chart"]["result"][0]["indicators"]["quote"][0]["close"] = true;
-  JsonDocument d;
-  if (!getJson(u, d, &filter, "User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"))
+// ---------------- Spółki: Twelve Data (własny darmowy klucz, do użytku osobistego) ----------------
+// Darmowy plan: 800 kredytów dziennie i 8 na minutę; 1 symbol = 1 kredyt. Rynki USA (+ forex, krypto).
+static String stockName(const String &sym) {
+  String all = "|" + cfg.stockNames + "|";
+  int i = all.indexOf("|" + sym + "=");
+  if (i < 0) return "";
+  int a = i + sym.length() + 2, b = all.indexOf('|', a);
+  return all.substring(a, b);
+}
+
+static bool parseTdSeries(const String &sym, JsonObject o, Stock &k, uint8_t r) {
+  if (String(o["status"] | "") != "ok") {
+    Serial.printf("[spółki] %s: %s\n", sym.c_str(), (const char *)(o["message"] | "?"));
     return false;
-  JsonObject res = d["chart"]["result"][0];
-  JsonObject m = res["meta"];
-  if (m.isNull() || m["regularMarketPrice"].isNull()) return false;
-  // symbol do wyświetlenia bez sufiksu giełdy (CDR.WA -> CDR)
+  }
+  JsonArray v = o["values"];  // od najnowszego
+  int n = v.size();
+  if (n < 2) return false;
   String shown = sym;
-  int dot = shown.indexOf('.');
-  if (dot > 0) shown = shown.substring(0, dot);
-  shown.replace("^", "");
+  int col = shown.indexOf(':');
+  if (col > 0) shown = shown.substring(0, col);
   strlcpy(k.sym, shown.c_str(), sizeof(k.sym));
-  const char *nm = m["shortName"] | (m["longName"] | "");
-  strlcpy(k.name, nm, sizeof(k.name));
-  String ccy = m["currency"] | "";
+  strlcpy(k.name, stockName(sym).c_str(), sizeof(k.name));
+  String ccy = o["meta"]["currency"] | "USD";
   double div = 1;
-  if (ccy == "GBp" || ccy == "GBX") {  // giełda londyńska podaje pensy
-    ccy = "GBP";
-    div = 100;
-  }
+  if (ccy == "GBp" || ccy == "GBX") ccy = "GBP", div = 100;
   strlcpy(k.ccy, ccy.c_str(), sizeof(k.ccy));
-  k.price = (m["regularMarketPrice"] | 0.0) / div;
-  k.high = (m["regularMarketDayHigh"] | 0.0) / div;
-  k.low = (m["regularMarketDayLow"] | 0.0) / div;
-  double pc = r == 0 ? (m["previousClose"] | (m["chartPreviousClose"] | 0.0)) : (m["chartPreviousClose"] | 0.0);
-  k.prev = pc / div;
+  auto close = [&](int i) { return atof(v[i]["close"] | "0") / div; };
+  k.price = close(0);
+  int last;  // ostatni punkt wykresu (najstarszy), reszta to „poprzednie zamknięcie”
+  if (r == 0) {  // 1 dzień: słupki z dzisiejszej sesji, poprzednie zamknięcie = ostatni słupek dnia wcześniej
+    String day = String(v[0]["datetime"] | "").substring(0, 10);
+    last = 0;
+    while (last + 1 < n && String(v[last + 1]["datetime"] | "").startsWith(day)) last++;
+    k.prev = last + 1 < n ? close(last + 1) : close(last);
+  } else {
+    last = n - 2;
+    k.prev = close(n - 1);
+  }
+  k.high = k.low = k.price;
+  for (int i = 0; i <= last; i++) {
+    k.high = max(k.high, atof(v[i]["high"] | "0") / div);
+    k.low = min(k.low, atof(v[i]["low"] | "0") / div);
+  }
   k.change = k.prev > 0 ? (k.price / k.prev - 1) * 100 : 0;
-  time_t mt = m["regularMarketTime"] | 0;
-  k.closed = timeValid() && mt > 0 && time(nullptr) - mt > 30 * 60;
-  // wykres: pomiń brakujące punkty, zmniejsz do 56
-  JsonArray cl = res["indicators"]["quote"][0]["close"];
-  static float tmp[400];
-  int n = 0;
-  for (JsonVariant v : cl) {
-    if (v.isNull()) continue;
-    if (n < 400) tmp[n++] = v.as<float>() / div;
-  }
+  k.closed = false;
+  int cnt = last + 1;
   k.n = 0;
-  if (n > 1) {
-    int target = min(56, n);
-    for (int i = 0; i < target; i++) k.s[k.n++] = tmp[(long)i * (n - 1) / (target - 1)];
-    k.s[k.n - 1] = k.price;
-  }
-  if (r == 1 || r == 2) {  // zakres z wykresu
-    k.high = k.low = k.s[0];
-    for (int i = 1; i < k.n; i++) k.high = max(k.high, (double)k.s[i]), k.low = min(k.low, (double)k.s[i]);
-  }
+  if (cnt > 1) {
+    int target = min(56, cnt);
+    for (int i = 0; i < target; i++) k.s[k.n++] = close(last - (int)((long)i * (cnt - 1) / (target - 1)));
+  } else k.s[k.n++] = k.price, k.s[k.n++] = k.price;
   return true;
 }
 
+static uint8_t stockCount() {
+  String list = cfg.stocks;
+  list.replace(" ", "");
+  if (!list.length()) return 0;
+  uint8_t n = 1;
+  for (char ch : list) n += ch == ',';
+  return min<uint8_t>(n, MAX_TICK);
+}
+
 static bool fetchStocks() {
+  static StockData sd;
+  if (!cfg.tdKey.length()) {
+    DATA_LOCK();
+    strlcpy(stocks.err, tr("Brak klucza Twelve Data", "Twelve Data key missing"), sizeof(stocks.err));
+    DATA_UNLOCK();
+    return false;
+  }
   String list = cfg.stocks;
   list.replace(" ", "");
   list.toUpperCase();
-  static StockData sd;
-  sd = StockData();
-  int start = 0, fails = 0;
-  while (start < (int)list.length() && sd.n < MAX_TICK) {
+  String syms[MAX_TICK];
+  int ns = 0, start = 0;
+  while (start < (int)list.length() && ns < MAX_TICK) {
     int comma = list.indexOf(',', start);
     if (comma < 0) comma = list.length();
     String sym = list.substring(start, comma);
     start = comma + 1;
-    if (!sym.length()) continue;
-    if (fetchStock(sym, sd.st[sd.n])) sd.n++;
+    if (sym.length()) syms[ns++] = sym;
+  }
+  if (!ns) return false;
+  static const char *INTV[] = {"15min", "1h", "1day"};
+  static const int OUT[] = {60, 36, 23};
+  uint8_t r = cfg.stocksRange > 2 ? 0 : cfg.stocksRange;
+  String q;
+  for (int i = 0; i < ns; i++) q += (i ? "," : "") + syms[i];
+  String u = "https://api.twelvedata.com/time_series?symbol=" + q + "&interval=" + INTV[r] + "&outputsize=" + OUT[r] +
+             "&apikey=" + cfg.tdKey;
+  JsonDocument d;
+  bool ok = getJson(u, d);
+  if (ok && String(d["status"] | "") == "error") {  // błąd całego zapytania (klucz, limit)
+    int code = d["code"] | 0;
+    lastHttp = code ? code : 400;
+    Serial.printf("[spółki] Twelve Data: %s\n", (const char *)(d["message"] | "?"));
+    ok = false;
+  }
+  if (!ok) {
+    DATA_LOCK();
+    setErr(stocks.err, sizeof(stocks.err));
+    DATA_UNLOCK();
+    return false;
+  }
+  sd = StockData();
+  int fails = 0;
+  for (int i = 0; i < ns; i++) {
+    JsonObject o = ns == 1 ? d.as<JsonObject>() : d[syms[i]].as<JsonObject>();
+    if (!o.isNull() && parseTdSeries(syms[i], o, sd.st[sd.n], r)) sd.n++;
     else fails++;
-    vTaskDelay(pdMS_TO_TICKS(250));
   }
   if (!sd.n) {
     DATA_LOCK();
-    setErr(stocks.err, sizeof(stocks.err));
+    strlcpy(stocks.err, tr("Symbole spoza planu (USA)", "Symbols not on free plan"), sizeof(stocks.err));
     DATA_UNLOCK();
     return false;
   }
@@ -712,7 +970,9 @@ static void netTask(void *) {
       refreshStocks = false;
       firstS = true;
     }
-    uint32_t sInt = cfg.stocksRefresh * 60000UL;
+    // Twelve Data (darmowo): 800 kredytów/dzień, 1 kredyt na symbol -> co najmniej ~2 min na symbol
+    uint32_t sMin = (uint32_t)stockCount() * 1440UL * 60000UL / 760UL;
+    uint32_t sInt = max<uint32_t>(cfg.stocksRefresh * 60000UL, sMin);
     if (pageEnabled(P_STOCKS) && (firstS || now - tS > sInt)) {
       bool ok = fetchStocks();
       tS = ok ? now : now - (sInt > 90000UL ? sInt - 90000UL : 0);

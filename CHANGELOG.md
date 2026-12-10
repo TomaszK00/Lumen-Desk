@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.12.0
+- **Weather from MET Norway** (yr.no) by default: CC BY 4.0, commercial use allowed. Current conditions, 24-hour and 6-day forecasts, feels-like temperature, UV; sunrise and sunset are now calculated on the device. Open-Meteo stays available as an option (non-commercial use)
+- Air quality (Open-Meteo / CAMS) can be turned off
+- **Stocks from Twelve Data** with your own free key instead of the unofficial Yahoo Finance endpoint. The free plan covers US exchanges and 800 requests a day; the refresh interval adapts to the number of stocks (about 2 min per stock). Old index symbols are migrated to ETFs (`^GSPC` → `SPY`, `^IXIC` → `QQQ`, `^DJI` → `DIA`)
+- Web panel: suggestions while typing when searching for stocks (name or symbol, Twelve Data search plus a built-in list) and cryptocurrencies (CoinGecko); company names are saved and shown on the device
+- New *Data sources and licences* section in the web panel and the README
+
 ## 2.11.0
 - **Set up over a USB cable**: open https://tomaszk00.github.io/Lumen-Desk/usb/ in Chrome or Edge, click *Connect* and pick the device's port. The same web panel as over Wi-Fi opens and every setting works, including Wi-Fi, backup and restore, photos and firmware upload, even when the device is not on a network
 - How it works: the page tunnels the panel's HTTP requests over the serial port (Web Serial); the device passes them to its own web server at 127.0.0.1. Both USB-C ports are supported (native USB is much faster than the CH340 port at 115200 baud); log lines on the port are ignored
