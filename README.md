@@ -16,7 +16,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/demo.gif" alt="Lumen Desk demo" width="560">
+  <a href="case/photos/touch-demo.webm"><img src="case/photos/lumen-desk-real-demo.gif" alt="Real Lumen Desk running in its 3D-printed enclosure" width="480"></a><br>
+  <a href="case/photos/touch-demo.webm">▶ Watch the full video of the real device</a> · <a href="case/photos/">Real build photos</a>
 </p>
 
 ---
