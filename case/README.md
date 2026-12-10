@@ -16,3 +16,11 @@ Otwórz oba pliki STL w slicerze lub projekt 3MF w Bambu Studio. Przed drukiem s
 These are the supplied design files. Check fit with your board and components before a full print.
 
 To są dostarczone pliki projektu. Przed pełnym wydrukiem sprawdź dopasowanie do płytki i pozostałych elementów.
+
+## Real build photos / Zdjęcia gotowego urządzenia
+
+![Lumen Desk, actual assembled device](photos/assembled-clock-wide.webp)
+
+See the [photo gallery and touchscreen demo](photos/) for the printed front frame, rear enclosure and working display.
+
+Zobacz [galerię zdjęć i film dotykowego ekranu](photos/) pokazujące wydrukowaną ramkę, tylną część obudowy i działające urządzenie.
