@@ -16,8 +16,24 @@
 // Sprawdzanie i instalacja aktualizacji (TLS z weryfikacją certyfikatu) potrzebują więcej niż domyślne 8 kB stosu
 SET_LOOP_TASK_STACK_SIZE(20 * 1024);
 
+volatile uint32_t loopBeat = 0;
+volatile int longOps = 0;
+
+// Strażnik: gdy pętla główna nie ruszy się przez 45 s (a nie trwa aktualizacja ani kalibracja), uruchom ponownie
+static void watchdogTask(void *) {
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(2000));
+    if (loopBeat && longOps <= 0 && millis() - loopBeat > 45000) {
+      Serial0.println("[wdt] pętla główna stoi – restart");
+      esp_restart();
+    }
+  }
+}
+
 void setup() {
   Serial.begin(115200);
+  // USB CDC: nie czekaj na komputer, który nie odbiera (np. po zamknięciu strony USB) – logi nie blokują programu
+  Serial.setTxTimeoutMs(10);
   delay(200);
   Serial.printf("\n=== %s v%s ===\n", FW_NAME, FW_VERSION);
   pinMode(PIN_BOOT, INPUT_PULLUP);
@@ -47,6 +63,7 @@ void setup() {
   webBegin();
   usbConfigBegin();
   netStartTask();
+  xTaskCreate(watchdogTask, "wdt", 3072, nullptr, 5, nullptr);
   pagesBegin();
   if (!apMode) {
     String l2 = "http://" + ipString() + "  ·  " + bandName();
@@ -63,6 +80,7 @@ void setup() {
 }
 
 void loop() {
+  loopBeat = millis();
   webLoop();
   netLoop();
   soundLoop();

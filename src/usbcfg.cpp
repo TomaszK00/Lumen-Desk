@@ -82,11 +82,11 @@ static void respond(Port &P, const String &id, int status, const String &ctype, 
   out.n = h + w + 1;
   // jednym zapisem, żeby logi z innych zadań nie wpadły w środek ramki
   size_t done = 0;
-  uint32_t t0 = millis();
-  while (done < out.n && millis() - t0 < 30000) {
-    size_t k = P.s->write(out.p + done, min<size_t>(out.n - done, 16384));
-    done += k;
-    if (!k) vTaskDelay(2);
+  uint32_t lastProgress = millis();
+  while (done < out.n && millis() - lastProgress < 3000) {  // 3 s bez postępu = komputer już nie odbiera
+    size_t k = P.s->write(out.p + done, min<size_t>(out.n - done, 4096));
+    if (k) done += k, lastProgress = millis();
+    else vTaskDelay(2);
   }
   out.release();
 }
@@ -183,6 +183,7 @@ static void bridgeTask(void *) {
           if (P.line.n + (n - st) > MAX_LINE || !P.line.add(chunk + st, n - st)) P.overflow = true, P.wantBody = false;
         }
         av = P.s->available();
+        vTaskDelay(1);  // nie zagładzaj innych zadań przy ciągłym strumieniu (np. zakłócenia na linii UART)
       }
     }
     if (idle) vTaskDelay(pdMS_TO_TICKS(5));

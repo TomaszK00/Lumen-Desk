@@ -401,7 +401,8 @@ static void handleOtaUpload() {
   HTTPUpload &up = server.upload();
   if (up.status == UPLOAD_FILE_START) {
     Serial.printf("[ota] start %s\n", up.filename.c_str());
-    otaSrc = server.client().remoteIP() == IPAddress(127, 0, 0, 1) ? UPD_SRC_USB : UPD_SRC_WEB;  // przez USB = tunel do 127.0.0.1
+    otaSrc = server.client().remoteIP() == IPAddress(127, 0, 0, 1) ? UPD_SRC_USB : UPD_SRC_WEB;
+    longOps++;  // odbiór pliku trwa dłużej niż zwykłe zapytanie  // przez USB = tunel do 127.0.0.1
     otaTotal = server.clientContentLength();
     otaFailed = false;
     soundStop();
@@ -431,6 +432,8 @@ static void handleOtaUpload() {
 }
 
 static void handleOtaDone() {
+  if (longOps > 0) longOps--;
+  loopBeat = millis();
   bool okk = !Update.hasError() && !otaFailed;
   server.send(okk ? 200 : 500, "text/plain", okk ? "OK" : (otaFailed && !Update.hasError() ? "failed" : Update.errorString()));
   if (okk) scheduleReboot();

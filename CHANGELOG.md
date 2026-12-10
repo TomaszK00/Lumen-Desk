@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14.1
+- Fix: the device could freeze on one screen after the USB setup page was closed or the cable unplugged. Log output on the native USB port waited up to several seconds per line for a computer that no longer reads; it now gives up after 10 ms, and the USB bridge stops sending after 3 s without progress
+- New safety net: if the main loop stops for more than 45 s (outside firmware updates and touch calibration), the device restarts by itself
+
 ## 2.14.0
 - **Update screen**: every firmware update – from GitHub, from a file in the web panel or over the USB cable – shows a full-screen status with the source, the version, a progress ring and bar with megabytes, the current step (connecting, downloading or receiving, verifying, saving) and a “do not power off” warning
 - Clear success and error screens (e.g. corrupted file, wrong file, interrupted upload); after an error the device keeps running the current version

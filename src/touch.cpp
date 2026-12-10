@@ -143,6 +143,7 @@ static bool waitRaw(uint16_t &rx, uint16_t &ry, uint32_t timeoutMs) {
 }
 
 void touchCalibrate() {
+  LongOp lo;
   const int tx[4] = {30, 290, 30, 290}, ty[4] = {30, 30, 210, 210};
   uint16_t rx[4], ry[4];
   setBacklight(cfg.brightness);

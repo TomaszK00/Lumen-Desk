@@ -283,6 +283,7 @@ static void updFail(const char *pl, const char *en) {
 
 void updateInstall() {
   if (!upd.avail || !upd.url.length()) return;
+  LongOp lo;
   netPaused = true;
   soundStop();
   delay(300);  // niech zadanie sieciowe skończy bieżące zapytanie
