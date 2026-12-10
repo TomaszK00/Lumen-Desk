@@ -84,6 +84,10 @@ Kolejne wersje wgrasz bez kabla: w panelu WWW wejdź w **Narzędzia → Aktualiz
 | **BOOT** krótko / długo | następna strona / menu |
 | **BOOT** przy włączaniu | kalibracja dotyku |
 
+## 🔌 Konfiguracja przez kabel USB
+
+Nie masz pod ręką Wi-Fi albo urządzenie nie łączy się z siecią? Podłącz je kablem USB-C do komputera, otwórz w Chrome lub Edge **https://tomaszk00.github.io/Lumen-Desk/usb/** i kliknij *Połącz z urządzeniem*. Otworzy się ten sam panel co przez Wi-Fi, ze wszystkimi ustawieniami (także sieci Wi-Fi, kopii zapasowej, zdjęć i aktualizacji). Strona jest też w repozytorium (`docs/usb/index.html`) i działa po otwarciu z dysku. Szybsze jest złącze z natywnym USB.
+
 ## ⬇ Aktualizacje
 
 Od wersji 2.10.0 Lumen Desk sam sprawdza na GitHubie, czy jest nowa wersja (minutę po starcie i potem co 6 godzin). Gdy jest, pokazuje na ekranie opis zmian i pyta: **Zainstaluj** albo **Później** (przypomni po dobie, nigdy w nocy). To samo znajdziesz w panelu www: **Narzędzia → Aktualizacja z GitHuba**. Plik jest pobierany po HTTPS z weryfikacją certyfikatu i sprawdzany sumą SHA-256, a ustawienia zostają.

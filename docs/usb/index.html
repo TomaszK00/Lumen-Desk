@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumen Desk · USB setup</title>
+<style>
+:root{--bg:#0b1018;--card:#121a26;--card2:#1b2636;--tx:#e8eef7;--tx2:#9fb0c6;--ac:#38bdf8;--bad:#f87171;--ok:#4ade80}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+#bar{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--card2);background:#0d141f}
+#bar .logo{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,#38bdf8,#818cf8);display:grid;place-items:center;font-weight:800;color:#06121f}
+#bar b{font-size:16px}#st{margin-left:auto;color:var(--tx2);font-size:13px;display:flex;align-items:center;gap:8px}
+.dot{width:9px;height:9px;border-radius:50%;background:#64748b;display:inline-block}.dot.on{background:var(--ok)}.dot.wait{background:#fbbf24}
+button{font:inherit;border:0;border-radius:10px;padding:10px 18px;font-weight:600;cursor:pointer;background:var(--ac);color:#04121f}
+button.sec{background:var(--card2);color:var(--tx)}button:disabled{opacity:.5;cursor:default}
+#intro{max-width:680px;margin:40px auto;padding:0 16px}
+.card{background:var(--card);border:1px solid var(--card2);border-radius:16px;padding:22px;margin-bottom:16px}
+h1{font-size:24px;margin:0 0 6px}p{color:var(--tx2);margin:8px 0}ol{color:var(--tx2);padding-left:20px}li{margin:4px 0}
+.warn{color:#fbbf24}.err{color:var(--bad)}code{background:var(--card2);padding:1px 6px;border-radius:6px;color:var(--tx)}
+#frame{display:none;width:100%;height:calc(100% - 53px);border:0}
+#cover{position:fixed;inset:53px 0 0;background:rgba(11,16,24,.85);display:none;place-items:center;text-align:center;padding:20px}
+#cover div{max-width:420px}.spin{width:34px;height:34px;border:3px solid var(--card2);border-top-color:var(--ac);border-radius:50%;margin:0 auto 14px;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+#log{font:12px/1.4 ui-monospace,monospace;color:#64748b;max-height:120px;overflow:auto;white-space:pre-wrap;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="bar"><div class="logo">L</div><b>Lumen Desk</b><span style="color:var(--tx2)">· USB</span>
+  <span id="st"><span class="dot" id="dot"></span><span id="stt"></span><button class="sec" id="disc" style="display:none;padding:6px 12px">✕</button></span></div>
+
+<div id="intro">
+  <div class="card">
+    <h1 data-t="title"></h1>
+    <p data-t="lead"></p>
+    <p style="margin-top:16px"><button id="go" data-t="connect"></button></p>
+    <p id="msg"></p>
+    <div id="log"></div>
+  </div>
+  <div class="card">
+    <ol>
+      <li data-t="s1"></li>
+      <li data-t="s2"></li>
+      <li data-t="s3"></li>
+      <li data-t="s4"></li>
+    </ol>
+    <p data-t="note"></p>
+  </div>
+</div>
+<iframe id="frame" title="Lumen Desk"></iframe>
+<div id="cover"><div><div class="spin"></div><div id="covt"></div></div></div>
+
+<script>
+const PL = (navigator.language || '').toLowerCase().startsWith('pl');
+const T = {
+  title: ['Konfiguracja przez kabel USB', 'Set up over a USB cable'],
+  lead: ['Ten sam panel co przez Wi-Fi, ale przez kabel – działa także wtedy, gdy urządzenie nie jest połączone z siecią.',
+         'The same panel as over Wi-Fi, but through the cable – it also works when the device is not connected to a network.'],
+  connect: ['🔌 Połącz z urządzeniem', '🔌 Connect to the device'],
+  s1: ['Podłącz Lumen Desk kablem USB-C do komputera (najlepiej do złącza z natywnym USB – jest szybsze).',
+       'Plug Lumen Desk into the computer with a USB-C cable (preferably the native USB port – it is faster).'],
+  s2: ['Zamknij inne programy, które mogą używać portu (Arduino IDE, monitor portu, esptool).',
+       'Close other programs that may use the port (Arduino IDE, serial monitor, esptool).'],
+  s3: ['Kliknij „Połącz z urządzeniem” i wybierz port (np. „USB JTAG/serial debug unit” albo „USB-SERIAL CH340”).',
+       'Click “Connect to the device” and pick the port (e.g. “USB JTAG/serial debug unit” or “USB-SERIAL CH340”).'],
+  s4: ['Po chwili otworzy się panel. Zmiany zapisują się w urządzeniu tak samo jak przez Wi-Fi.',
+       'The panel opens after a moment. Changes are saved on the device just like over Wi-Fi.'],
+  note: ['Wymaga przeglądarki Chrome lub Edge na komputerze oraz Lumen Desk w wersji 2.11.0 lub nowszej.',
+         'Needs Chrome or Edge on a computer and Lumen Desk 2.11.0 or newer.'],
+  nows: ['Ta przeglądarka nie obsługuje Web Serial. Użyj Chrome albo Edge na komputerze.',
+         'This browser does not support Web Serial. Use Chrome or Edge on a computer.'],
+  waiting: ['Czekam na odpowiedź urządzenia…', 'Waiting for the device…'],
+  noresp: ['Urządzenie nie odpowiada. Sprawdź, czy ma wersję 2.11.0 lub nowszą, czy port nie jest zajęty i czy wybrano właściwy port. Jeśli przed chwilą je włączono, poczekaj aż połączy się z Wi-Fi (do ~20 s) i spróbuj ponownie.',
+           'The device does not answer. Check that it runs 2.11.0 or newer, that no other program uses the port and that you picked the right port. If it was just switched on, wait until it finishes connecting to Wi-Fi (up to ~20 s) and try again.'],
+  connected: ['Połączono przez USB', 'Connected over USB'],
+  disconnected: ['Rozłączono', 'Disconnected'],
+  loading: ['Wczytuję panel…', 'Loading the panel…'],
+  reboot: ['Urządzenie uruchamia się ponownie albo zostało odłączone. Połączę się automatycznie, gdy wróci.',
+           'The device is restarting or was unplugged. I will reconnect automatically when it is back.'],
+  openfail: ['Nie udało się otworzyć portu – może używa go inny program?', 'Could not open the port – is another program using it?'],
+};
+const t = k => T[k][PL ? 0 : 1];
+document.documentElement.lang = PL ? 'pl' : 'en';
+document.querySelectorAll('[data-t]').forEach(e => e.textContent = t(e.dataset.t));
+const $ = s => document.querySelector(s);
+const log = s => { const l = $('#log'); l.textContent += s + '\n'; l.scrollTop = 1e9; };
+function setStatus(state, text) { $('#dot').className = 'dot ' + (state || ''); $('#stt').textContent = text || ''; }
+function cover(text) { $('#cover').style.display = text ? 'grid' : 'none'; $('#covt').textContent = text || ''; }
+
+// ---------------- tunel HTTP przez port szeregowy ----------------
+let port = null, reader = null, writer = null, alive = false, wanted = false;
+let rx = '', expect = null, nextId = 1;
+const pending = new Map();
+let queue = Promise.resolve();
+const enc = new TextEncoder();
+
+function b64enc(u8) {
+  let s = '';
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function b64dec(s) {
+  const bin = atob(s), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return u8;
+}
+
+function onLine(line) {
+  if (expect) {
+    const e = expect; expect = null;
+    const p = pending.get(e.id);
+    if (!p) return;
+    pending.delete(e.id);
+    clearTimeout(p.timer);
+    let body;
+    try { body = b64dec(line.trim()); } catch (x) { return p.reject(new Error('bad response')); }
+    p.resolve({ status: e.status, ctype: e.ctype, body });
+    return;
+  }
+  const i = line.indexOf('@LDR ');
+  if (i < 0) { if (line.trim()) log(line.trim()); return; }
+  const f = line.slice(i + 5).trim().split(/\s+/);
+  expect = { id: f[0], status: +f[1], ctype: f[2] === '-' ? '' : f[2], len: +f[3] };
+}
+
+async function readLoop() {
+  const dec = new TextDecoder();
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      rx += dec.decode(value, { stream: true });
+      let n;
+      while ((n = rx.indexOf('\n')) >= 0) { const line = rx.slice(0, n); rx = rx.slice(n + 1); onLine(line); }
+    }
+  } catch (e) { /* odłączenie */ }
+  lost();
+}
+
+function request(method, path, body, ctype, onProgress, timeout) {
+  const run = () => new Promise(async (resolve, reject) => {
+    if (!alive) return reject(new Error('not connected'));
+    const id = String(nextId++);
+    const u8 = body ? (body instanceof Uint8Array ? body : new Uint8Array(body)) : null;
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error('timeout')); }, timeout || (u8 && u8.length > 200000 ? 300000 : 20000));
+    pending.set(id, { resolve, reject, timer });
+    try {
+      const head = `@LDQ ${id} ${method} ${path} ${u8 ? u8.length : 0} ${(ctype || '-').replace(/\s+/g, '')}\n`;
+      await writer.write(enc.encode(head));
+      if (u8) {
+        const b = enc.encode(b64enc(u8) + '\n');
+        for (let o = 0; o < b.length; o += 16384) {
+          await writer.write(b.subarray(o, o + 16384));
+          if (onProgress) onProgress(Math.min(u8.length, Math.round(o * 3 / 4)), u8.length);
+        }
+        if (onProgress) onProgress(u8.length, u8.length);
+      }
+    } catch (e) { clearTimeout(timer); pending.delete(id); reject(e); }
+  });
+  const p = queue.then(run, run);
+  queue = p.catch(() => {});
+  return p;
+}
+window.LD = { request };
+
+// ---------------- most: panel w ramce ↔ tunel ----------------
+window.addEventListener('message', async ev => {
+  const m = ev.data;
+  if (!m || m.ld !== 'req') return;
+  const src = ev.source;
+  try {
+    const r = await request(m.method, m.path, m.body ? new Uint8Array(m.body) : null, m.ctype,
+      (loaded, total) => src.postMessage({ ld: 'prog', id: m.id, loaded, total }, '*'));
+    src.postMessage({ ld: 'res', id: m.id, status: r.status, ctype: r.ctype, body: r.body.buffer }, '*', [r.body.buffer]);
+  } catch (e) {
+    src.postMessage({ ld: 'res', id: m.id, error: String(e.message || e) }, '*');
+  }
+});
+
+// skrypt wstrzykiwany do panelu: fetch, XMLHttpRequest, obrazki i pobieranie idą tunelem
+const SHIM = `<script>(function(){
+window.LD_TUNNEL=true;
+let n=0;const W=new Map();
+addEventListener('message',e=>{const m=e.data;if(!m||!m.ld)return;const w=W.get(m.id);if(!w)return;
+ if(m.ld==='prog'){w.prog&&w.prog(m.loaded,m.total);return}
+ W.delete(m.id);m.error?w.rej(new Error(m.error)):w.res(m)});
+function pathOf(u){u=String(u);if(/^[a-z]+:/i.test(u)&&!/^(https?:|ldtunnel:)/i.test(u))return null;
+ const x=new URL(u,'http://ld.local/');if(x.host!=='ld.local'&&!/^\\//.test(u))return null;return x.pathname+x.search}
+async function bodyOf(b,headers){if(b==null)return[null,''];let ct='';
+ if(headers){const h=new Headers(headers);ct=h.get('content-type')||''}
+ if(typeof b==='string'){return[new TextEncoder().encode(b).buffer,ct||'text/plain;charset=UTF-8']}
+ const r=new Response(b);return[await r.arrayBuffer(),ct||r.headers.get('content-type')||'']}
+function call(method,path,body,ct,prog){return new Promise((res,rej)=>{const id=++n;W.set(id,{res,rej,prog});
+ parent.postMessage({ld:'req',id,method,path,body,ctype:ct},'*',body?[body]:[])})}
+const F=window.fetch.bind(window);
+window.fetch=async function(u,o){o=o||{};const p=pathOf(u instanceof Request?u.url:u);if(p==null)return F(u,o);
+ const [b,ct]=await bodyOf(o.body,o.headers);const r=await call((o.method||'GET').toUpperCase(),p,b,ct);
+ return new Response(r.status===204?null:r.body,{status:r.status,headers:r.ctype?{'Content-Type':r.ctype}:{}})};
+class X{constructor(){this.upload={};this.readyState=0;this.status=0;this.responseText=''}
+ open(m,u){this.m=m;this.u=u;this.readyState=1}setRequestHeader(){}abort(){}
+ async send(b){try{const [buf,ct]=await bodyOf(b);const r=await call(this.m.toUpperCase(),pathOf(this.u),buf,ct,
+  (l,t)=>this.upload.onprogress&&this.upload.onprogress({loaded:l,total:t,lengthComputable:true}));
+  this.status=r.status;this.responseText=new TextDecoder().decode(r.body);this.readyState=4;this.onload&&this.onload();this.onloadend&&this.onloadend()}
+  catch(e){this.readyState=4;this.onerror&&this.onerror(e);this.onloadend&&this.onloadend()}}}
+window.XMLHttpRequest=X;
+const urls=new WeakMap();
+async function load(img,u){const p=pathOf(u);if(p==null)return false;try{const r=await call('GET',p,null,'');
+ const old=urls.get(img);if(old)URL.revokeObjectURL(old);const o=URL.createObjectURL(new Blob([r.body],{type:r.ctype||''}));urls.set(img,o);
+ if(r.status>=400){img.dispatchEvent(new Event('error'));return true}S.call(img,o)}catch(e){img.dispatchEvent(new Event('error'))}return true}
+const D=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src'),S=D.set;
+Object.defineProperty(HTMLImageElement.prototype,'src',{get:D.get,set(v){if(String(v).startsWith('/')){load(this,v)}else S.call(this,v)},configurable:true});
+function scan(root){(root.querySelectorAll?root.querySelectorAll('img[src^="/"]'):[]).forEach(i=>{const v=i.getAttribute('src');i.removeAttribute('src');load(i,v)})}
+new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(nd=>{if(nd.nodeType!==1)return;if(nd.matches&&nd.matches('img[src^="/"]')){const v=nd.getAttribute('src');nd.removeAttribute('src');load(nd,v)}scan(nd)})))
+ .observe(document,{childList:true,subtree:true});
+document.addEventListener('click',async e=>{const a=e.target.closest&&e.target.closest('a[href^="/"]');if(!a)return;e.preventDefault();
+ try{const r=await call('GET',pathOf(a.getAttribute('href')),null,'');const o=URL.createObjectURL(new Blob([r.body],{type:r.ctype||''}));
+ const d=document.createElement('a');d.href=o;d.download=a.getAttribute('download')||'download';document.body.appendChild(d);d.click();d.remove();
+ setTimeout(()=>URL.revokeObjectURL(o),30000)}catch(x){alert(x.message)}},true);
+})();<\/script>`;
+
+async function loadPanel() {
+  cover(t('loading'));
+  const r = await request('GET', '/', null, '', null, 30000);
+  let html = new TextDecoder().decode(r.body);
+  html = html.replace(/<head>/i, '<head>' + SHIM);
+  $('#frame').srcdoc = html;
+  $('#frame').style.display = 'block';
+  $('#intro').style.display = 'none';
+  $('#frame').onload = () => cover('');
+}
+
+async function waitDevice(tries) {
+  for (let i = 0; i < tries; i++) {
+    try { const r = await request('GET', '/api/status', null, '', null, 3000); if (r.status === 200) return true; } catch (e) {}
+    if (!alive) return false;
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  return false;
+}
+
+async function openPort(p) {
+  port = p;
+  await port.open({ baudRate: 115200, bufferSize: 1 << 20 });
+  try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
+  reader = port.readable.getReader();
+  writer = port.writable.getWriter();
+  alive = true; wanted = true; rx = ''; expect = null;
+  readLoop();
+  $('#disc').style.display = '';
+  setStatus('wait', t('waiting'));
+  if (await waitDevice(25)) {
+    setStatus('on', t('connected'));
+    await loadPanel();
+  } else if (alive) {
+    setStatus('', t('disconnected'));
+    $('#msg').innerHTML = '<span class="err">' + t('noresp') + '</span>';
+    cover('');
+    await closePort();
+  }
+}
+
+async function closePort() {
+  wanted = false;
+  try { reader && await reader.cancel(); } catch (e) {}
+  try { reader && reader.releaseLock(); } catch (e) {}
+  try { writer && writer.releaseLock(); } catch (e) {}
+  try { port && await port.close(); } catch (e) {}
+  alive = false;
+}
+
+function lost() {
+  if (!alive) return;
+  alive = false;
+  for (const [id, p] of pending) { clearTimeout(p.timer); p.reject(new Error('disconnected')); }
+  pending.clear();
+  try { reader && reader.releaseLock(); } catch (e) {}
+  try { writer && writer.releaseLock(); } catch (e) {}
+  setStatus('', t('disconnected'));
+  if (wanted) cover(t('reboot'));
+}
+
+// urządzenie wróciło (np. po restarcie) – połącz ponownie
+if ('serial' in navigator) navigator.serial.addEventListener('connect', async ev => {
+  if (!wanted || alive) return;
+  await new Promise(r => setTimeout(r, 1500));
+  try { try { await port.close(); } catch (e) {} await openPort(ev.target || port); } catch (e) { log(String(e)); }
+});
+
+$('#go').onclick = async () => {
+  $('#msg').textContent = '';
+  if (!('serial' in navigator)) { $('#msg').innerHTML = '<span class="err">' + t('nows') + '</span>'; return; }
+  let p;
+  try { p = await navigator.serial.requestPort(); } catch (e) { return; }
+  try { await openPort(p); } catch (e) { $('#msg').innerHTML = '<span class="err">' + t('openfail') + '</span>'; log(String(e)); }
+};
+$('#disc').onclick = async () => {
+  await closePort();
+  $('#frame').style.display = 'none'; $('#frame').srcdoc = '';
+  $('#intro').style.display = ''; $('#disc').style.display = 'none';
+  setStatus('', t('disconnected')); cover('');
+};
+if (!('serial' in navigator)) $('#msg').innerHTML = '<span class="warn">' + t('nows') + '</span>';
+</script>
+</body>
+</html>

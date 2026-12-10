@@ -6,7 +6,7 @@
 #include <ArduinoJson.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "2.10.0"
+#define FW_VERSION "2.11.0"
 #define FW_NAME "Lumen Desk"
 
 // ---------- Piny NM-CYD-C5 ----------
@@ -338,6 +338,7 @@ bool alarmRinging();
 void pcDataUpdated();
 void themeChanged();
 bool anyAlarmOn();
+void usbConfigBegin();  // konfiguracja przez kabel USB (Web Serial)
 
 // ---- aktualizacje z GitHuba ----
 #define UPD_REPO "TomaszK00/Lumen-Desk"

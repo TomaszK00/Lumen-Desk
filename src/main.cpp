@@ -42,6 +42,7 @@ void setup() {
   drawSplash(tr("Wi-Fi", "Wi-Fi"), tr("Łączenie...", "Connecting..."), 30);
   netBegin();
   webBegin();
+  usbConfigBegin();
   netStartTask();
   pagesBegin();
   if (!apMode) {
