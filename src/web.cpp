@@ -387,33 +387,57 @@ static void handlePhotoUpload() {
 }
 
 // ---------- OTA ----------
+static uint8_t otaSrc = UPD_SRC_WEB;
+static uint32_t otaTotal = 0;
+static bool otaFailed = false;
+
+static void otaError(const char *pl, const char *en) {
+  Update.printError(Serial);
+  if (!otaFailed) drawUpdateScreen(otaSrc, UPD_ST_ERROR, 0, 0, 0, tr(pl, en));
+  otaFailed = true;
+}
+
 static void handleOtaUpload() {
   HTTPUpload &up = server.upload();
   if (up.status == UPLOAD_FILE_START) {
     Serial.printf("[ota] start %s\n", up.filename.c_str());
-    drawSplash(tr("Aktualizacja", "Updating"), tr("Nie wyłączaj zasilania", "Do not power off"), 0);
-    setBacklight(cfg.brightness);
-    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) Update.printError(Serial);
+    otaSrc = server.client().remoteIP() == IPAddress(127, 0, 0, 1) ? UPD_SRC_USB : UPD_SRC_WEB;  // przez USB = tunel do 127.0.0.1
+    otaTotal = server.clientContentLength();
+    otaFailed = false;
+    soundStop();
+    setBacklight(max<int>(cfg.brightness, 120));
+    drawUpdateScreen(otaSrc, UPD_ST_DOWNLOAD, 0, 0, otaTotal, nullptr);
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) otaError("Za mało miejsca na plik", "Not enough space");
   } else if (up.status == UPLOAD_FILE_WRITE) {
-    if (Update.write(up.buf, up.currentSize) != up.currentSize) Update.printError(Serial);
+    if (otaFailed) return;
+    if (Update.write(up.buf, up.currentSize) != up.currentSize) return otaError("Błąd zapisu – zły plik?", "Write error – wrong file?");
     static uint32_t last = 0;
-    if (millis() - last > 300) {
+    if (millis() - last > 250) {
       last = millis();
-      int prog = up.totalSize * 100 / 1500000;  // przybliżenie
-      drawSplash(tr("Aktualizacja", "Updating"), tr("Nie wyłączaj zasilania", "Do not power off"), min(95, prog));
+      int pct = otaTotal ? (int)((uint64_t)up.totalSize * 100 / otaTotal) : 0;
+      drawUpdateScreen(otaSrc, UPD_ST_DOWNLOAD, min(pct, 99), up.totalSize, otaTotal, nullptr);
     }
   } else if (up.status == UPLOAD_FILE_END) {
+    if (otaFailed) return;
+    drawUpdateScreen(otaSrc, UPD_ST_WRITE, 100, up.totalSize, up.totalSize, nullptr);
     if (Update.end(true)) {
       Serial.printf("[ota] OK %u B\n", up.totalSize);
-      drawSplash(tr("Aktualizacja", "Updating"), tr("Gotowe - restart", "Done - restarting"), 100);
-    } else Update.printError(Serial);
+      drawUpdateScreen(otaSrc, UPD_ST_DONE, 100, up.totalSize, up.totalSize, nullptr);
+    } else otaError("Plik nie jest poprawnym firmware", "Not a valid firmware file");
+  } else if (up.status == UPLOAD_FILE_ABORTED) {
+    Update.abort();
+    otaError("Przerwano wysyłanie", "Upload interrupted");
   }
 }
 
 static void handleOtaDone() {
-  bool okk = !Update.hasError();
-  server.send(okk ? 200 : 500, "text/plain", okk ? "OK" : Update.errorString());
+  bool okk = !Update.hasError() && !otaFailed;
+  server.send(okk ? 200 : 500, "text/plain", okk ? "OK" : (otaFailed && !Update.hasError() ? "failed" : Update.errorString()));
   if (okk) scheduleReboot();
+  else {
+    delay(3500);  // komunikat o błędzie zostaje chwilę na ekranie
+    needRedraw = true;
+  }
 }
 
 void webBegin() {
@@ -480,5 +504,10 @@ void webBegin() {
 
 void webLoop() {
   server.handleClient();
-  if (rebootAt && (int32_t)(millis() - rebootTime) > 0) ESP.restart();
+  if (rebootAt && (int32_t)(millis() - rebootTime) > 0) {
+    soundStop();
+    Serial.flush();
+    delay(100);
+    ESP.restart();
+  }
 }

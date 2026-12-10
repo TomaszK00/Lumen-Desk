@@ -6,7 +6,7 @@
 #include <ArduinoJson.h>
 #include <freertos/semphr.h>
 
-#define FW_VERSION "2.13.0"
+#define FW_VERSION "2.14.0"
 #define FW_NAME "Lumen Desk"
 
 // ---------- Piny NM-CYD-C5 ----------
@@ -363,6 +363,11 @@ void updateRequestCheck();   // sprawdzenie w tle (zadanie sieciowe)
 void updateInstall();        // pobranie i instalacja – w głównej pętli
 void bootIntro();
 void drawSplash(const char *line1, const char *line2, int progress);
+// ekran aktualizacji oprogramowania
+enum { UPD_SRC_GITHUB = 0, UPD_SRC_WEB = 1, UPD_SRC_USB = 2 };
+enum { UPD_ST_CONNECT = 0, UPD_ST_DOWNLOAD, UPD_ST_VERIFY, UPD_ST_WRITE, UPD_ST_DONE, UPD_ST_ERROR };
+void drawUpdateScreen(uint8_t src, uint8_t stage, int pct, uint32_t done, uint32_t total, const char *info);
+extern volatile bool uiHold;  // ekran „Gotowe – restart” zostaje do ponownego uruchomienia
 bool isNight();
 
 // ---------- Tłumaczenia ----------

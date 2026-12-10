@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.14.0
+- **Update screen**: every firmware update – from GitHub, from a file in the web panel or over the USB cable – shows a full-screen status with the source, the version, a progress ring and bar with megabytes, the current step (connecting, downloading or receiving, verifying, saving) and a “do not power off” warning
+- Clear success and error screens (e.g. corrupted file, wrong file, interrupted upload); after an error the device keeps running the current version
+- Upload progress from the web panel is now exact (it was estimated before); the success screen stays until the restart, and sound is stopped before restarting
+
 ## 2.13.0
 - **Clock info card**: show the weather, crypto, stocks or exchange rates below the clock, or mix them. The card cycles through the weather and every chosen ticker; set what it shows and how often it switches (5–60 s) in the clock settings on the device (menu → hold the Clock icon) or in the web panel
 - Tickers chosen for the clock card are downloaded even when their own pages are turned off

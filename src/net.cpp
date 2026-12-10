@@ -275,8 +275,8 @@ void updateRequestCheck() { updCheckReq = true; }
 
 static void updFail(const char *pl, const char *en) {
   Serial.printf("[upd] błąd: %s\n", en);
-  drawSplash(tr("Aktualizacja nieudana", "Update failed"), tr(pl, en), 0);
-  delay(3500);
+  drawUpdateScreen(UPD_SRC_GITHUB, UPD_ST_ERROR, 0, 0, 0, tr(pl, en));
+  delay(4000);
   netPaused = false;
   needRedraw = true;
 }
@@ -287,7 +287,7 @@ void updateInstall() {
   soundStop();
   delay(300);  // niech zadanie sieciowe skończy bieżące zapytanie
   setBacklight(max<int>(cfg.brightness, 120));
-  drawSplash(tr("Aktualizacja", "Updating"), tr("Łączenie z GitHubem…", "Connecting to GitHub…"), 0);
+  drawUpdateScreen(UPD_SRC_GITHUB, UPD_ST_CONNECT, 0, 0, upd.size, upd.latest.c_str());
   WiFiClientSecure cli;
   secureClient(cli);
   HTTPClient http;
@@ -330,9 +330,7 @@ void updateInstall() {
       int pct = (int)((int64_t)got * 100 / len);
       if (pct != lastPct && pct % 2 == 0) {
         lastPct = pct;
-        char l2[48];
-        snprintf(l2, sizeof l2, "%s %s  ·  %d%%", tr("Pobieranie", "Downloading"), upd.latest.c_str(), pct);
-        drawSplash(tr("Aktualizacja", "Updating"), l2, min(pct, 99));
+        drawUpdateScreen(UPD_SRC_GITHUB, UPD_ST_DOWNLOAD, min(pct, 99), got, len, upd.latest.c_str());
       }
     } else if (!http.connected() || millis() - lastData > 20000) break;
     else delay(2);
@@ -346,6 +344,7 @@ void updateInstall() {
     Update.abort();
     return updFail("Przerwane pobieranie", "Download interrupted");
   }
+  drawUpdateScreen(UPD_SRC_GITHUB, UPD_ST_VERIFY, 100, got, len, upd.latest.c_str());
   if (upd.digest.startsWith("sha256:")) {
     char hex[65];
     for (int i = 0; i < 32; i++) sprintf(hex + 2 * i, "%02x", hash[i]);
@@ -354,8 +353,9 @@ void updateInstall() {
       return updFail("Plik uszkodzony (suma SHA-256)", "Corrupted file (SHA-256)");
     }
   }
+  drawUpdateScreen(UPD_SRC_GITHUB, UPD_ST_WRITE, 100, got, len, upd.latest.c_str());
   if (!Update.end(true)) return updFail("Nie udało się zapisać", "Could not write firmware");
-  drawSplash(tr("Aktualizacja", "Updating"), tr("Gotowe – uruchamiam ponownie", "Done – restarting"), 100);
+  drawUpdateScreen(UPD_SRC_GITHUB, UPD_ST_DONE, 100, got, len, upd.latest.c_str());
   Serial.println("[upd] OK, restart");
   delay(1200);
   ESP.restart();

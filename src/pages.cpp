@@ -242,6 +242,55 @@ void drawSplash(const char *l1, const char *l2, int progress) {
   gfx->flush();
 }
 
+volatile bool uiHold = false;
+
+// Ekran aktualizacji: źródło, etap, postęp (pierścień wokół ikony i pasek), rozmiar, ostrzeżenie
+void drawUpdateScreen(uint8_t src, uint8_t stage, int pct, uint32_t done, uint32_t total, const char *info) {
+  UI::bg();
+  bool err = stage == UPD_ST_ERROR, ok = stage == UPD_ST_DONE;
+  uint16_t col = err ? TH.bad : ok ? TH.good : TH.accent;
+  const float cx = 160, cy = 62, R = 36;
+  glow(cx, cy, 70, col, 70);
+  circle(cx, cy, R - 4, TH.card1, 230);
+  ring(cx, cy, R, 3, TH.stroke, 60);
+  if (!err && pct > 0) arc(cx, cy, R, 3.5f, 0, 360.0f * min(pct, 100) / 100, col, 255);
+  const char *ic = err ? IC_CIRCLEX : ok ? IC_CIRCLECHECK : src == UPD_SRC_GITHUB ? IC_DOWNLOAD : src == UPD_SRC_USB ? IC_USB : IC_CLOUDUP;
+  iconC(I30, ic, cx, cy, col);
+  text(F20, tr("Aktualizacja oprogramowania", "Software update"), 160, 128, TH.text, AL_C);
+  char b[64];
+  const char *from = src == UPD_SRC_GITHUB ? tr("z GitHuba", "from GitHub") : src == UPD_SRC_USB ? tr("przez kabel USB", "over USB") : tr("z panelu www", "from the web panel");
+  if (src == UPD_SRC_GITHUB && info && !err) snprintf(b, sizeof b, "%s  ·  v%s  →  %s", from, FW_VERSION, info);
+  else snprintf(b, sizeof b, "%s  ·  %s v%s", from, tr("obecnie", "now"), FW_VERSION);
+  text(F13, b, 160, 148, TH.text2, AL_C);
+  // etap
+  switch (stage) {
+    case UPD_ST_CONNECT: snprintf(b, sizeof b, "%s", tr("Łączenie…", "Connecting…")); break;
+    case UPD_ST_DOWNLOAD:
+      snprintf(b, sizeof b, "%s  %d%%", src == UPD_SRC_GITHUB ? tr("Pobieranie", "Downloading") : tr("Odbieranie pliku", "Receiving the file"), pct);
+      break;
+    case UPD_ST_VERIFY: snprintf(b, sizeof b, "%s", tr("Sprawdzanie pliku…", "Verifying the file…")); break;
+    case UPD_ST_WRITE: snprintf(b, sizeof b, "%s", tr("Zapisywanie…", "Saving…")); break;
+    case UPD_ST_DONE: snprintf(b, sizeof b, "%s", tr("Gotowe – uruchamiam ponownie", "Done – restarting")); break;
+    default: snprintf(b, sizeof b, "%s", info && *info ? info : tr("Aktualizacja nieudana", "Update failed")); break;
+  }
+  text(F16, b, 160, 176, col, AL_C);
+  if (!err) {
+    UI::progress(40, 188, 240, 6, (stage >= UPD_ST_VERIFY ? 100 : pct) / 100.0f, col);
+    if (total) {
+      snprintf(b, sizeof b, "%.1f / %.1f MB", done / 1048576.0f, total / 1048576.0f);
+      text(F11, b, 160, 210, TH.text3, AL_C);
+    }
+  } else text(F13, tr("Urządzenie działa dalej na obecnej wersji.", "The device keeps running the current version."), 160, 200, TH.text2, AL_C);
+  if (!err && !ok) {
+    const char *w = tr("Nie wyłączaj zasilania i nie odłączaj kabla", "Do not power off or unplug");
+    int tw = textW(F11, w) + 20;
+    text(I16, IC_ALERT, 160 - tw / 2, 232, TH.warn);
+    text(F11, w, 160 - tw / 2 + 20, 230, TH.warn);
+  }
+  gfx->flush();
+  if (ok) uiHold = true;
+}
+
 static float easeOutBack(float t) {
   const float c1 = 1.70158f, c3 = c1 + 1;
   float u = t - 1;
@@ -2611,6 +2660,7 @@ void themeChanged() {
 }
 
 void pagesLoop() {
+  if (uiHold) return;  // po udanej aktualizacji czekamy na restart, ekran zostaje
   if (calibRequested) {
     calibRequested = false;
     touchCalibrate();
