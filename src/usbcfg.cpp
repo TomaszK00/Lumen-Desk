@@ -4,8 +4,11 @@
  * Strona https://tomaszk00.github.io/Lumen-Desk/usb/ (albo plik docs/usb/index.html otwarty lokalnie)
  * łączy się z urządzeniem przez port szeregowy w Chrome/Edge i wysyła zapytania HTTP „tunelem”:
  *
- *   komputer → urządzenie:  @LDQ <id> <metoda> <ścieżka> <długość> <content-type|->\n
- *                           <treść w base64>\n            (tylko gdy długość > 0)
+ *   komputer → urządzenie:  @LDQ <id> <metoda> <ścieżka> <długość> <content-type|-> <części>\n
+ *                           <część 1 w base64>\n  …  <część N w base64>\n   (gdy długość > 0)
+ *   urządzenie → komputer:  @LDK <id> <k>\n  po każdej części – komputer wysyła następną dopiero
+ *                           po potwierdzeniu, więc bufor odbiorczy USB nigdy się nie przepełnia
+ *                           (bez pola <części>: stara wersja – cała treść w jednej linii, bez potwierdzeń)
  *   urządzenie → komputer:  @LDR <id> <status> <content-type> <długość>\n
  *                           <odpowiedź w base64>\n
  *
@@ -59,10 +62,11 @@ class BufStream : public Stream {
 
 struct Port {
   Stream *s;
-  Buf line;
-  bool wantBody = false, overflow = false;
+  Buf line, body;
+  bool wantBody = false, overflow = false, acks = false;
   String id, method, path, ctype;
   size_t bodyLen = 0;
+  int parts = 1, got = 0;
 };
 
 static void respond(Port &P, const String &id, int status, const String &ctype, const uint8_t *body, size_t len) {
@@ -129,15 +133,25 @@ static void handleLine(Port &P) {
   // zdejmij \r i ewentualne śmieci przed znacznikiem
   while (L.n && (L.p[L.n - 1] == '\r' || L.p[L.n - 1] == ' ')) L.n--;
   if (P.wantBody) {
-    P.wantBody = false;
     size_t outLen = 0;
-    Buf body;
-    if (!body.reserve(L.n * 3 / 4 + 4) || mbedtls_base64_decode(body.p, body.cap, &outLen, L.p, L.n) != 0) {
+    Buf &body = P.body;
+    if (!body.reserve(body.n + L.n * 3 / 4 + 4) ||
+        mbedtls_base64_decode(body.p + body.n, body.cap - body.n, &outLen, L.p, L.n) != 0) {
+      P.wantBody = false;
       respond(P, P.id, 400, "text/plain", (const uint8_t *)"base64", 6);
       body.release();
       return;
     }
-    body.n = outLen;
+    body.n += outLen;
+    P.got++;
+    if (P.acks) P.s->printf("\n@LDK %s %d\n", P.id.c_str(), P.got);
+    if (P.got < P.parts) return;  // czekamy na kolejną część
+    P.wantBody = false;
+    if (body.n != P.bodyLen) {  // coś zginęło po drodze – komputer powtórzy zapytanie
+      respond(P, P.id, 400, "text/plain", (const uint8_t *)"length", 6);
+      body.release();
+      return;
+    }
     execute(P, body.p, body.n);
     body.release();
     return;
@@ -147,11 +161,17 @@ static void handleLine(Port &P) {
   L.p[L.n] = 0;
   const char *s = strstr((const char *)L.p, "@LDQ ");
   if (!s) return;  // zwykła linia – pomijamy
-  char id[24], method[12], path[512], ctype[128];
+  char id[24], method[12], path[512], ctype[128] = "";
   unsigned len = 0;
-  if (sscanf(s, "@LDQ %23s %11s %511s %u %127s", id, method, path, &len, ctype) < 4) return;
+  int parts = 0;
+  int nf = sscanf(s, "@LDQ %23s %11s %511s %u %127s %d", id, method, path, &len, ctype, &parts);
+  if (nf < 4) return;
   P.id = id, P.method = method, P.path = path, P.bodyLen = len;
   P.ctype = (strlen(ctype) && strcmp(ctype, "-")) ? ctype : "";
+  P.acks = nf >= 6 && parts > 0;
+  P.parts = P.acks ? parts : 1;
+  P.got = 0;
+  P.body.clear();
   if (len > 0) P.wantBody = true;
   else execute(P, nullptr, 0);
 }
@@ -193,6 +213,6 @@ static void bridgeTask(void *) {
 void usbConfigBegin() {
   Serial0.setRxBufferSize(8192);
   Serial0.begin(115200);
-  Serial.setRxBufferSize(8192);
+  Serial.setRxBufferSize(16384);
   xTaskCreate(bridgeTask, "usbcfg", 8192, nullptr, 3, nullptr);
 }

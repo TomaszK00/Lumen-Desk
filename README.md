@@ -193,7 +193,7 @@ tools/             font generator, PC monitor script
 | Touch is offset | Tools → *Calibrate touch*, or hold BOOT at power-on |
 | Image noise or glitches | Set `-DTFT_SPI_HZ=20000000` in `platformio.ini` |
 | Web panel unreachable on an office network | Menu → **Hotspot** (or hold the Wi-Fi card on *System*), then open `http://192.168.4.1` |
-| Stocks show “Twelve Data key missing” | Create a free account at twelvedata.com and paste the key under *Pages → Stocks* |
+| Stocks show “Twelve Data key missing” | Create a free account at twelvedata.com and paste the key on the *Stocks* tab of the web panel |
 | Stocks show “Symbols not on free plan” | The free Twelve Data plan covers US exchanges; use US tickers or ETFs (e.g. `SPY` for the S&P 500) |
 | Crypto shows a rate-limit message | Use a longer refresh interval or add a free CoinGecko Demo API key |
 | Animations feel slow | Settings → Display → turn off *Page transition animations* |

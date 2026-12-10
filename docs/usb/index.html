@@ -78,7 +78,8 @@ function cover(text) { $('#cover').style.display = text ? 'grid' : 'none'; $('#c
 // ---------------- tunel HTTP przez port szeregowy ----------------
 let port = null, reader = null, writer = null, alive = false, wanted = false;
 let rx = '', expect = null, nextId = 1;
-const pending = new Map();
+const pending = new Map(), acks = new Map();
+const PART = 3072;  // bytes per body line; the device confirms each line (@LDK) before the next one is sent
 let queue = Promise.resolve();
 const enc = new TextEncoder();
 
@@ -102,7 +103,14 @@ function onLine(line) {
     clearTimeout(p.timer);
     let body;
     try { body = b64dec(line.trim()); } catch (x) { return p.reject(new Error('bad response')); }
+    if (body.length !== e.len) return p.reject(new Error('bad response'));
     p.resolve({ status: e.status, ctype: e.ctype, body });
+    return;
+  }
+  const k = line.indexOf('@LDK ');
+  if (k >= 0) {
+    const f = line.slice(k + 5).trim().split(/\s+/), w = acks.get(f[0]);
+    if (w) w(+f[1]);
     return;
   }
   const i = line.indexOf('@LDR ');
@@ -125,26 +133,51 @@ async function readLoop() {
   lost();
 }
 
-function request(method, path, body, ctype, onProgress, timeout) {
-  const run = () => new Promise(async (resolve, reject) => {
+function waitAck(id, n, ms) {
+  return new Promise(res => {
+    const t = setTimeout(() => { acks.delete(id); res(false); }, ms);
+    acks.set(id, k => { if (k >= n) { clearTimeout(t); acks.delete(id); res(true); } });
+  });
+}
+
+function requestOnce(method, path, u8, ctype, onProgress, timeout) {
+  return new Promise(async (resolve, reject) => {
     if (!alive) return reject(new Error('not connected'));
     const id = String(nextId++);
-    const u8 = body ? (body instanceof Uint8Array ? body : new Uint8Array(body)) : null;
     const timer = setTimeout(() => { pending.delete(id); reject(new Error('timeout')); }, timeout || (u8 && u8.length > 200000 ? 300000 : 20000));
     pending.set(id, { resolve, reject, timer });
     try {
-      const head = `@LDQ ${id} ${method} ${path} ${u8 ? u8.length : 0} ${(ctype || '-').replace(/\s+/g, '')}\n`;
-      await writer.write(enc.encode(head));
-      if (u8) {
-        const b = enc.encode(b64enc(u8) + '\n');
-        for (let o = 0; o < b.length; o += 16384) {
-          await writer.write(b.subarray(o, o + 16384));
-          if (onProgress) onProgress(Math.min(u8.length, Math.round(o * 3 / 4)), u8.length);
+      const parts = u8 ? Math.max(1, Math.ceil(u8.length / PART)) : 0;
+      await writer.write(enc.encode(`@LDQ ${id} ${method} ${path} ${u8 ? u8.length : 0} ${(ctype || '-').replace(/\s+/g, '')} ${parts}\n`));
+      for (let p = 0; p < parts; p++) {
+        const piece = u8.subarray(p * PART, (p + 1) * PART);
+        const ack = waitAck(id, p + 1, 4000);
+        await writer.write(enc.encode(b64enc(piece) + '\n'));
+        if (!(await ack)) {
+          if (parts === 1) break;  // older firmware without confirmations – just wait for the answer
+          throw new Error('no confirmation from the device');
         }
-        if (onProgress) onProgress(u8.length, u8.length);
+        if (onProgress) onProgress(Math.min(u8.length, (p + 1) * PART), u8.length);
       }
     } catch (e) { clearTimeout(timer); pending.delete(id); reject(e); }
   });
+}
+
+function request(method, path, body, ctype, onProgress, timeout) {
+  const u8 = body ? (body instanceof Uint8Array ? body : new Uint8Array(body)) : null;
+  const run = async () => {
+    let err;
+    for (let attempt = 0; attempt < 3; attempt++) {  // retry when a frame got damaged on the way
+      try {
+        const r = await requestOnce(method, path, u8, ctype, onProgress, timeout);
+        const t = r.status === 400 || r.status === 502 ? new TextDecoder().decode(r.body) : '';
+        if (t === 'length' || t === 'base64') { err = new Error('damaged request (' + t + ')'); log('retry ' + path + ': ' + t); continue; }
+        return r;
+      }
+      catch (e) { err = e; if (!alive || /not connected|disconnected/.test(e.message)) break; log('retry ' + path + ': ' + e.message); }
+    }
+    throw err;
+  };
   const p = queue.then(run, run);
   queue = p.catch(() => {});
   return p;

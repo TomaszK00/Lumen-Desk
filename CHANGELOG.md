@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.15.0
+- **Web panel reorganised into tabs**: Preview, Clock (clock face and card, alarms, countdown, Pomodoro timer), Weather (location, units, sources), Crypto, Stocks, Currencies, Photos, Settings (Wi-Fi, hotspot, language and time, display, sound and LED, active screens, carousel) and Tools. Every tab has its own *Save* button; the tab bar scrolls on phones
+- **Reliable USB connection**: request bodies are now sent in 3 KB parts and the device confirms each one before the next is sent, so the USB receive buffer can no longer overflow (this is why settings saved over USB were sometimes lost). The device checks the total length, the page checks every reply and repeats a damaged request automatically. The USB receive buffer is larger, too
+- Saving shows a clear error message when it fails instead of failing silently
+
 ## 2.14.1
 - Fix: the device could freeze on one screen after the USB setup page was closed or the cable unplugged. Log output on the native USB port waited up to several seconds per line for a computer that no longer reads; it now gives up after 10 ms, and the USB bridge stops sending after 3 s without progress
 - New safety net: if the main loop stops for more than 45 s (outside firmware updates and touch calibration), the device restarts by itself
