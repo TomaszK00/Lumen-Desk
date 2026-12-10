@@ -715,7 +715,11 @@ static bool fetchWeatherMet() {
 
 // MET Norway domyślnie; gdy zawiedzie – zapasowo Open-Meteo, żeby ekran nie stał na „Pobieranie…”
 static bool fetchWeather() {
-  if (cfg.wxSrc == 0 && fetchWeatherMet()) return true;
+  int metCode = 0;
+  if (cfg.wxSrc == 0) {
+    if (fetchWeatherMet()) return true;
+    metCode = lastHttp;
+  }
   char metErr[48];
   strlcpy(metErr, weather.err, sizeof metErr);
   bool ok = fetchWeatherOM();
@@ -724,6 +728,10 @@ static bool fetchWeather() {
     weather.src = 1;
     if (cfg.wxSrc == 0) snprintf(weather.err, sizeof weather.err, "MET: %s", metErr);  // informacja dla panelu
     else weather.err[0] = 0;
+  } else if (lastHttp < 0 && (cfg.wxSrc == 1 || metCode < 0)) {
+    // żaden serwer nie odpowiada – zwykle sieć Wi-Fi bez dostępu do internetu (np. strona logowania)
+    if (cfg.wxSrc == 0) snprintf(weather.err, sizeof weather.err, "%s (%d/%d)", tr("Brak połączenia z serwerami", "Cannot reach the servers"), metCode, lastHttp);
+    else snprintf(weather.err, sizeof weather.err, "%s (%d)", tr("Brak połączenia z serwerami", "Cannot reach the servers"), lastHttp);
   } else if (!weather.err[0] || cfg.wxSrc == 1) {
     snprintf(weather.err, sizeof weather.err, "%s (%d)", tr("Błąd pobierania pogody", "Weather download error"), lastHttp);
   }

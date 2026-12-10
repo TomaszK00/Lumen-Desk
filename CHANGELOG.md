@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.17.1
+- When neither MET Norway nor Open-Meteo can be reached, the weather error now says so (“Cannot reach the servers”, with both error codes) instead of showing only the Open-Meteo error. Code -1 means the connection could not be opened, which usually means the Wi-Fi network has no internet access (for example a guest network waiting for a login page)
+
 ## 2.17.0
 - **Saved locations**: keep up to 6 weather locations in the web panel (Weather tab → *My locations*) and switch between them with one click, or on the device in the Weather screen settings (menu → hold the Weather icon → *Location*)
 - **Clock card interval**: type any value from 1 to 120 s in the web panel; on the device the − / + buttons step by 1 s up to 10 s, by 5 s up to 60 s and by 10 s above that
